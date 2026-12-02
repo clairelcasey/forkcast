@@ -30,6 +30,12 @@ export type QueueEntry = {
   savedMealChange?: "none" | "version";
   nickname?: string;
   modifiers?: string[];
+  /** The confirm card as it first opened, for edit tracking. */
+  parsed?: {
+    source: "ai" | "cache";
+    items: QueuedItem[];
+    ms?: number;
+  };
   /** Null = only the line was saved; finish it when online. */
   items: QueuedItem[] | null;
   /** Set when the server rejected it (not for network errors). */

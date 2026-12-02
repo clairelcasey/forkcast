@@ -61,6 +61,8 @@ type Draft = {
   modifiers?: string[];
   note: string | null;
   items: DraftItem[];
+  /** The card as it first opened (AI or saved meal), for edit tracking. */
+  parsed?: QueueEntry["parsed"];
 };
 
 type SavedContext = {
@@ -130,6 +132,17 @@ const toQueuedItems = (items: DraftItem[]): QueuedItem[] =>
     confidence: i.confidence,
     ...(i.food ? { food: i.food, amount: i.amount } : {}),
   }));
+
+/** Snapshot of a card's first items, plus how long it took to appear. */
+const parsedSnapshot = (
+  source: "ai" | "cache",
+  items: DraftItem[],
+  ms?: number,
+): Draft["parsed"] => ({
+  source,
+  items: toQueuedItems(items),
+  ...(ms === undefined ? {} : { ms: Math.round(ms) }),
+});
 
 const REESTIMATE_NOTE =
   "Re-estimated. Saving updates the saved meal; past logs keep their numbers.";
@@ -260,6 +273,7 @@ export function LogMeal({
           day: e.day,
           loggedAt: e.queuedAt,
           items: e.items,
+          parsed: e.parsed,
         }),
       remove: idbQueue.remove,
       put: idbQueue.put,
@@ -313,6 +327,7 @@ export function LogMeal({
       return;
     }
     setReading({ text: inputText, reestimate: Boolean(reestimate) });
+    const started = performance.now();
     startTransition(async () => {
       try {
         const result = await withTimeout(
@@ -322,14 +337,17 @@ export function LogMeal({
           }),
           PARSE_TIMEOUT_MS,
         );
+        const elapsed = performance.now() - started;
         if (result.kind === "parsed") {
+          const items = result.items.map(toDraftItem);
           setDraft({
             ...base,
             ...reestimate,
             inputText,
             source: "ai",
             note: reestimate ? REESTIMATE_NOTE : null,
-            items: result.items.map(toDraftItem),
+            items,
+            parsed: parsedSnapshot("ai", items, elapsed),
           });
         } else if (result.kind === "cache") {
           const items = result.items.map(savedToDraftItem);
@@ -356,6 +374,7 @@ export function LogMeal({
               .filter(Boolean)
               .join(". "),
             items,
+            parsed: parsedSnapshot("cache", items, elapsed),
           });
         } else {
           if (result.kind === "similar") {
@@ -419,6 +438,7 @@ export function LogMeal({
       },
       note: `Saved meal · logged ${timesLabel(meal.useCount)}`,
       items,
+      parsed: parsedSnapshot("cache", items),
     });
   }
 
@@ -440,6 +460,7 @@ export function LogMeal({
       fromQueue: false,
     };
     if (isLateNight(new Date(base.typedAt), timeZone)) {
+      const items = meal.items.map(savedToDraftItem);
       setDraft({
         ...base,
         inputText: meal.name,
@@ -448,10 +469,11 @@ export function LogMeal({
         saved: {
           name: meal.name,
           nickname: meal.nickname,
-          snapshot: itemsSnapshot(meal.items.map(savedToDraftItem)),
+          snapshot: itemsSnapshot(items),
         },
         note: "Saved meal",
-        items: meal.items.map(savedToDraftItem),
+        items,
+        parsed: parsedSnapshot("cache", items),
       });
       return;
     }
@@ -873,6 +895,7 @@ function ConfirmCard({
     nickname: nicknameChange,
     modifiers: draft.modifiers,
     items,
+    parsed: draft.parsed,
   });
 
   function save() {
@@ -896,6 +919,7 @@ function ConfirmCard({
           // Queued lines keep the time they were typed.
           loggedAt: draft.fromQueue ? draft.typedAt : undefined,
           items,
+          parsed: draft.parsed,
         });
       } catch {
         return onQueue(queueEntry(items));
