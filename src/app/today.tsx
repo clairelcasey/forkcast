@@ -9,6 +9,7 @@ import { targetsForDate } from "@/server/day-targets";
 import { lastWeekReview } from "@/server/review";
 import { isMonday } from "@/lib/review/weekly";
 import { readLogParam } from "@/lib/meals/log-link";
+import { mealName } from "@/lib/meals/meal-name";
 import { WeeklyReviewCard } from "./review/weekly-review-card";
 import { weightSummary } from "@/server/weight";
 import { stravaStatus } from "@/server/strava";
@@ -358,19 +359,6 @@ function MealList({
       </ul>
     </section>
   );
-}
-
-function mealName(meal: MealRow): string {
-  if (meal.input_text) return meal.input_text;
-  if (Array.isArray(meal.items)) {
-    const names = meal.items
-      .map((i) =>
-        i && typeof i === "object" && "name" in i ? String(i.name) : null,
-      )
-      .filter(Boolean);
-    if (names.length) return names.join(", ");
-  }
-  return "Meal";
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10;

@@ -80,6 +80,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      connector_calls: {
+        Row: {
+          client_id: string | null;
+          created_at: string;
+          error: string | null;
+          id: string;
+          latency_ms: number | null;
+          ok: boolean;
+          tool: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          client_id?: string | null;
+          created_at?: string;
+          error?: string | null;
+          id?: string;
+          latency_ms?: number | null;
+          ok: boolean;
+          tool: string;
+          user_id?: string;
+        };
+        Update: {
+          client_id?: string | null;
+          created_at?: string;
+          error?: string | null;
+          id?: string;
+          latency_ms?: number | null;
+          ok?: boolean;
+          tool?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       day_targets: {
         Row: {
           calories: number | null;

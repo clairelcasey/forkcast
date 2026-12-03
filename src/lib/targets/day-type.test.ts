@@ -72,6 +72,7 @@ describe("dayTargets", () => {
       protein_g: 100,
       calories: 1950,
       reason: "Rest day",
+      adjusted: { forRun: false, slowLoss: false, floor: false },
     });
   });
 
@@ -89,6 +90,7 @@ describe("dayTargets", () => {
       protein_g: 110,
       calories: 2460,
       reason: "Run day (5.0 mi) · +260 for the run",
+      adjusted: { forRun: true, slowLoss: false, floor: false },
     });
   });
 

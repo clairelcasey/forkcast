@@ -1,0 +1,81 @@
+import "server-only";
+import { todayView, todayText } from "@/lib/connector/today";
+import { isLoggableDate, MAX_DAYS_BACK } from "@/lib/meals/days";
+import type { DbClient } from "@/lib/supabase/server";
+import { localDate } from "@/lib/targets/targets";
+import { targetsForDate } from "@/server/day-targets";
+import { weightSummary } from "@/server/weight";
+import { ToolError, type ToolAnswer } from "./run-tool";
+
+/**
+ * Targets, what's eaten and what's left for a day, as the token's user.
+ * The same plain-code targets as the home screen; no workouts in the answer
+ * (rule 3).
+ */
+export async function getToday(
+  db: DbClient,
+  userId: string,
+  day: string | undefined,
+): Promise<ToolAnswer> {
+  const { data: profile } = await db
+    .from("profiles")
+    .select(
+      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
+    )
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!profile)
+    throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
+
+  const today = localDate(new Date(), profile.timezone);
+  if (day !== undefined && !isLoggableDate(day, today)) {
+    throw new ToolError(
+      `Pick a day from the last ${MAX_DAYS_BACK} days (YYYY-MM-DD). Today is ${today}.`,
+      "bad_day",
+    );
+  }
+  const date = day ?? today;
+
+  const weight = await weightSummary(
+    userId,
+    today,
+    Number(profile.max_loss_lb_per_week),
+    db,
+  );
+  const [targets, { data: meals, error }] = await Promise.all([
+    targetsForDate(
+      userId,
+      date,
+      {
+        ...profile,
+        units: profile.units === "metric" ? "metric" : "imperial",
+        long_run_distance_m: Number(profile.long_run_distance_m),
+      },
+      {
+        estimatedBaseline: weight.maintenance,
+        lossCorrection: weight.lossCorrection,
+      },
+      db,
+    ),
+    db
+      .from("meal_logs")
+      .select("logged_at, input_text, items, calories, protein_g, source")
+      .eq("user_id", userId)
+      .eq("local_date", date)
+      .order("logged_at", { ascending: true }),
+  ]);
+  if (error) throw new Error(`meal_logs: ${error.code}`);
+
+  const view = todayView({
+    date,
+    today,
+    targets,
+    meals: (meals ?? []).map((m) => ({
+      ...m,
+      calories: Number(m.calories),
+      protein_g: Number(m.protein_g),
+    })),
+    timeZone: profile.timezone,
+  });
+  return { data: view, text: todayText(view) };
+}

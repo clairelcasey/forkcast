@@ -108,8 +108,18 @@ function FormMessage({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Keeps a "Log in Forkcast" line (/?log=) through sign-in. */
+/**
+ * Keeps a "Log in Forkcast" line (/?log=) or the connector's consent page
+ * (?next=, checked again by the action) through sign-in.
+ */
 function CarryLogLine() {
-  const log = useSearchParams().get("log");
-  return log ? <input type="hidden" name="log" value={log} /> : null;
+  const params = useSearchParams();
+  const log = params.get("log");
+  const next = params.get("next");
+  return (
+    <>
+      {log ? <input type="hidden" name="log" value={log} /> : null}
+      {next ? <input type="hidden" name="next" value={next} /> : null}
+    </>
+  );
 }

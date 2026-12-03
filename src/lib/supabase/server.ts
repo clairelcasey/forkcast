@@ -1,9 +1,13 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { publicEnv } from "@/lib/env";
 import type { Database } from "./database.types";
+
+/** A Supabase client typed with the schema (cookie- or token-based). */
+export type DbClient = SupabaseClient<Database>;
 
 // Server client for Server Components, Server Actions and route handlers.
 // It acts as the signed-in user (never the service role), so RLS applies.
