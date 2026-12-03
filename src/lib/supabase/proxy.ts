@@ -48,6 +48,9 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
+    // Keep a "Log in Forkcast" line through sign-in.
+    const log = request.nextUrl.searchParams.get("log");
+    if (path === "/" && log) url.searchParams.set("log", log);
     return NextResponse.redirect(url);
   }
 

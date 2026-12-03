@@ -8,6 +8,7 @@ import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { targetsForDate } from "@/server/day-targets";
 import { lastWeekReview } from "@/server/review";
 import { isMonday } from "@/lib/review/weekly";
+import { readLogParam } from "@/lib/meals/log-link";
 import { WeeklyReviewCard } from "./review/weekly-review-card";
 import { weightSummary } from "@/server/weight";
 import { stravaStatus } from "@/server/strava";
@@ -44,6 +45,8 @@ export type HomeSearchParams = Promise<{
   strava?: string | string[];
   /** A past day to show (YYYY-MM-DD), up to MAX_DAYS_BACK days ago. */
   day?: string | string[];
+  /** A meal line to look up right away ("Log in Forkcast" links). */
+  log?: string | string[];
 }>;
 
 export async function Today({
@@ -143,6 +146,7 @@ export async function Today({
         key={date}
         date={date}
         today={today}
+        prefill={readLogParam(params.log)}
         timeZone={profile.timezone}
         userId={user.id}
         recent={recent.map((m) => ({

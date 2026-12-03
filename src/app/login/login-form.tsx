@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Suspense, useActionState, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,6 +54,9 @@ function CredentialsForm({
 
   return (
     <form action={action} className="flex flex-col gap-3">
+      <Suspense fallback={null}>
+        <CarryLogLine />
+      </Suspense>
       <Label htmlFor="email">Email</Label>
       <Input
         id="email"
@@ -102,4 +106,10 @@ function FormMessage({ children }: { children: React.ReactNode }) {
       {children}
     </p>
   );
+}
+
+/** Keeps a "Log in Forkcast" line (/?log=) through sign-in. */
+function CarryLogLine() {
+  const log = useSearchParams().get("log");
+  return log ? <input type="hidden" name="log" value={log} /> : null;
 }

@@ -180,6 +180,16 @@ Strava and no account deletion. Users can't change the demo flag themselves.
 With both variables set, the login page shows **Try the demo**: one tap signs
 in and reseeds, so every visit starts from fresh data ending today.
 
+## "Log in Forkcast" links
+
+`https://<your-app>/?log=<what you ate>` opens the home screen with that line
+already looked up, so saving it is one tap. Add `&day=YYYY-MM-DD` for an
+earlier day (up to a week back). Nothing is saved until you tap Save, and the
+line survives the sign-in page if you're signed out.
+
+Handy from a Claude chat: ask Claude to "give me a Forkcast link for that
+meal", with `https://<your-app>/?log=` in the chat's instructions.
+
 ## Deleting an account
 
 **Account → Delete account** (type `delete` to confirm) does three things:
