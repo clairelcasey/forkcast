@@ -14,16 +14,22 @@ export default function HomePage({
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Forkcast</h1>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center">
+          <Link
+            href="/recipes"
+            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
+          >
+            Recipes
+          </Link>
           <Link
             href="/stats"
-            className="flex h-11 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-accent"
+            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
           >
             Stats
           </Link>
           <Link
             href="/account"
-            className="flex h-11 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-accent"
+            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
           >
             Account
           </Link>
