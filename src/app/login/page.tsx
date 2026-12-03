@@ -7,12 +7,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { safeConsentReturn } from "@/lib/connector/consent-path";
 import { demoLoginConfigured } from "@/server/demo";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-type LoginSearchParams = Promise<{ deleted?: string }>;
+type LoginSearchParams = Promise<{ deleted?: string; next?: string }>;
 
 export default function LoginPage({
   searchParams,
@@ -39,13 +40,21 @@ export default function LoginPage({
   );
 }
 
-// After "Delete my account" (src/app/account/actions.ts).
+// After "Delete my account" (src/app/account/actions.ts), or on the way to the
+// claude.ai connector's consent page.
 async function DeletedNote({
   searchParams,
 }: {
   searchParams: LoginSearchParams;
 }) {
-  const { deleted } = await searchParams;
+  const { deleted, next } = await searchParams;
+  if (safeConsentReturn(next)) {
+    return (
+      <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+        Sign in to connect Forkcast to Claude.
+      </p>
+    );
+  }
   if (deleted !== "1") return null;
   return (
     <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">

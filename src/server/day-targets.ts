@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, type DbClient } from "@/lib/supabase/server";
 import {
   dayTargets,
   type DayTargets,
@@ -16,8 +16,10 @@ export async function targetsForDate(
   date: string,
   profile: TargetProfile,
   adjustments: TargetAdjustments = {},
+  /** The user's own client; defaults to the cookie session. */
+  db?: DbClient,
 ): Promise<DayTargets> {
-  const supabase = await createClient();
+  const supabase = db ?? (await createClient());
   const [{ data: workouts }, { data: saved }] = await Promise.all([
     supabase
       .from("workouts")

@@ -1,9 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
+import { CONSENT_PATH, safeConsentReturn } from "@/lib/connector/consent-path";
 import type { Database } from "./database.types";
 
-const PUBLIC_PATHS = ["/login", "/api/health", "/manifest.webmanifest"];
+// /api/mcp and /.well-known use a bearer token (the claude.ai connector), not
+// the cookie session, and answer 401 themselves.
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/health",
+  "/api/mcp",
+  "/.well-known",
+  "/manifest.webmanifest",
+];
 
 // Refreshes the Supabase session cookie on every request and sends
 // signed-out visitors to /login.
@@ -51,6 +60,11 @@ export async function updateSession(request: NextRequest) {
     // Keep a "Log in Forkcast" line through sign-in.
     const log = request.nextUrl.searchParams.get("log");
     if (path === "/" && log) url.searchParams.set("log", log);
+    // And the claude.ai connector's consent page.
+    if (path === CONSENT_PATH) {
+      const next = safeConsentReturn(path + request.nextUrl.search);
+      if (next) url.searchParams.set("next", next);
+    }
     return NextResponse.redirect(url);
   }
 

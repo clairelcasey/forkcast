@@ -31,6 +31,11 @@ export type DayTargets = {
   calories: number | null;
   /** Short, neutral explanation shown on the home screen. */
   reason: string;
+  /**
+   * What changed the calorie target, without workout details (the claude.ai
+   * connector shows these instead of `reason`, which names run distances).
+   */
+  adjusted: { forRun: boolean; slowLoss: boolean; floor: boolean };
 };
 
 /** Share of Strava's calorie estimate for runs added to a run day's target. */
@@ -111,21 +116,26 @@ export function dayTargets(
   const { protein, why } = plan[dayType];
   let calories = plan[dayType].calories;
   let reason = why;
+  const adjusted = { forRun: false, slowLoss: false, floor: false };
   if (dayType === "run" || dayType === "long_run") {
-    if (calories !== null && runBonus > 0)
+    if (calories !== null && runBonus > 0) {
       reason += ` · +${runBonus} for the run`;
+      adjusted.forRun = true;
+    }
   }
   // Guardrail: weight dropping faster than the allowed rate raises the target.
   const correction = adjustments.lossCorrection ?? 0;
   if (calories !== null && correction > 0) {
     calories += correction;
     reason += ` · +${correction} to slow weight loss`;
+    adjusted.slowLoss = true;
   }
   // Guardrail: never below the calorie floor.
   if (calories !== null && calories < profile.calorie_floor) {
     calories = profile.calorie_floor;
     reason += " · set to your calorie floor";
+    adjusted.floor = true;
   }
 
-  return { dayType, protein_g: protein, calories, reason };
+  return { dayType, protein_g: protein, calories, reason, adjusted };
 }
