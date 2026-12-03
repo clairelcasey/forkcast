@@ -98,6 +98,7 @@ export type RecentMeal = {
   calories: number;
   protein_g: number;
   items: MealItem[];
+  recipeId: string | null;
 };
 
 const newKey = () => crypto.randomUUID();
@@ -647,9 +648,11 @@ export function LogMeal({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{meal.name}</span>
-                    {meal.nickname ? (
+                    {meal.nickname || meal.recipeId ? (
                       <span className="block truncate text-xs text-muted-foreground">
-                        {meal.nickname}
+                        {[meal.recipeId ? "Recipe" : null, meal.nickname]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     ) : null}
                   </span>
@@ -745,6 +748,7 @@ export function LogMeal({
                     <Loader2 className="size-4 shrink-0 animate-spin" />
                   ) : null}
                   <span className="truncate">{meal.name}</span>
+                  {meal.recipeId ? <RecipeBadge /> : null}
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {relogging === meal.id
                       ? "Logging…"
@@ -1517,4 +1521,13 @@ function editDraft(meal: EditableMeal): Draft {
     items,
     edit: { logId: meal.id, date: meal.localDate },
   };
+}
+
+/** Marks a recipe's serving among saved meals (issue #56). */
+function RecipeBadge() {
+  return (
+    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
+      Recipe
+    </span>
+  );
 }

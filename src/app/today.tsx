@@ -158,6 +158,7 @@ export async function Today({
           calories: m.calories,
           protein_g: m.protein_g,
           items: m.items,
+          recipeId: m.recipeId,
         }))}
       />
 
