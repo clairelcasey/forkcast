@@ -62,17 +62,20 @@ export type Database = {
         Row: {
           created_at: string;
           email: string;
+          is_demo: boolean;
           note: string | null;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
           email: string;
+          is_demo?: boolean;
           note?: string | null;
         };
         Update: {
           created_at?: string;
           email?: string;
+          is_demo?: boolean;
           note?: string | null;
         };
         Relationships: [];

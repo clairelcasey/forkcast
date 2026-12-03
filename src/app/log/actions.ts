@@ -15,6 +15,7 @@ import { applyModifiers } from "@/lib/meals/modifiers";
 import { mealMatchKey } from "@/lib/meals/normalize";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { countParsesSince, logAiCalls } from "@/server/ai-calls";
+import { DEMO_DAILY_PARSE_LIMIT, isDemoUser } from "@/server/demo";
 import { rememberFoods, type FoodEntry } from "@/server/nutrition";
 import {
   findByNickname,
@@ -159,7 +160,10 @@ export async function parseMealText(
 
   // Per-user cap on AI calls (rolling 24 hours).
   const since = new Date(Date.now() - DAY_MS).toISOString();
-  if ((await countParsesSince(user.id, since)) >= dailyParseLimit()) {
+  const limit = (await isDemoUser(user.id))
+    ? Math.min(DEMO_DAILY_PARSE_LIMIT, dailyParseLimit())
+    : dailyParseLimit();
+  if ((await countParsesSince(user.id, since)) >= limit) {
     return {
       kind: "manual",
       reason: "That's the AI limit for today. Enter the numbers.",

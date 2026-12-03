@@ -41,6 +41,28 @@ Add your email to the allowlist, then use "Create an account" on the login page:
 insert into public.allowed_users (email) values ('you@example.com');
 ```
 
+## Demo account
+
+A shared login with two weeks of **made-up** meals, runs and weigh-ins, for
+showing the app without real data. It has a lower AI cap (10 parses a day), no
+Strava and no account deletion. Users can't change the demo flag themselves.
+
+1. Allowlist the demo email as a demo account (SQL editor):
+
+   ```sql
+   insert into public.allowed_users (email, is_demo)
+   values ('demo@example.com', true);
+   ```
+
+2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` (server-only) in `.env.local`, and in
+   Vercel for the deployed app.
+3. Create and seed it: `pnpm seed:demo`. It signs in as the demo user (creating
+   the account on the first run) and writes as that user under RLS. It
+   refuses any account that isn't a demo account.
+
+With both variables set, the login page shows **Try the demo**: one tap signs
+in and reseeds, so every visit starts from fresh data ending today.
+
 ## Checks
 
 ```bash

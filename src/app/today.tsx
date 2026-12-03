@@ -40,7 +40,7 @@ export async function Today({
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
+      "timezone, units, is_demo, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
     )
     .eq("user_id", user.id)
     .maybeSingle();
@@ -107,6 +107,11 @@ export async function Today({
 
   return (
     <>
+      {profile.is_demo ? (
+        <p className="-mt-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          Demo account. All meals, runs and weigh-ins are made up.
+        </p>
+      ) : null}
       <LogMeal
         timeZone={profile.timezone}
         userId={user.id}
@@ -155,7 +160,7 @@ export async function Today({
       <MealList meals={rows} timeZone={profile.timezone} />
 
       <TrainingCard
-        stravaAvailable={stravaConfigured()}
+        stravaAvailable={stravaConfigured() && !profile.is_demo}
         connected={strava.connected}
         lastSyncedAt={strava.lastSyncedAt}
         pilatesToday={(pilates ?? []).length > 0}
