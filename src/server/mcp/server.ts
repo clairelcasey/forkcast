@@ -3,15 +3,43 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
 import { labelItemSchema } from "@/lib/connector/label";
+import {
+  MAX_SAVED_PORTION,
+  MIN_SAVED_PORTION,
+  undoSchema,
+} from "@/lib/connector/logs";
 import { logLabelTool, logMealTool, searchFoodsTool } from "./foods";
 import { getToday } from "./get-today";
+import {
+  addWeighInTool,
+  findSavedMealsTool,
+  logRunTool,
+  logSavedMealTool,
+  recentLogsTool,
+  undoLogTool,
+} from "./logs";
 import { runTool } from "./run-tool";
 
 /** Guidance claude.ai sees when it connects (rule 5: accuracy first). */
 export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It stores meals and works out every number itself from USDA entries; never invent or estimate calories or protein yourself.
-To log a meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
+Before searching USDA, try find_saved_meals: a meal the user has logged before is logged again with log_saved_meal (portion 0.5 for half, 2 for double), using the numbers it was saved with.
+To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
+Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
+
+const daySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional()
+  .describe("A past day (YYYY-MM-DD, up to 7 days back). Leave out for today.");
+
+const WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
 
 export function registerTools(server: McpServer) {
   server.registerTool(
@@ -127,6 +155,125 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("log_label_item", ctx, (db, user) =>
         logLabelTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "find_saved_meals",
+    {
+      title: "Find saved meals",
+      description:
+        "Meals the user has logged before, matched by name or nickname (fuzzy). Leave out `query` for the ones usually eaten around this time of day. Each has a saved_meal_id, its items and numbers. Log one with log_saved_meal.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .trim()
+          .min(2)
+          .max(100)
+          .optional()
+          .describe('A name or nickname, e.g. "usual bowl" or "oatmeal".'),
+        limit: z.number().int().min(1).max(10).default(5),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ query, limit }, ctx) =>
+      runTool("find_saved_meals", ctx, (db, user) =>
+        findSavedMealsTool(db, user.userId, query, limit),
+      ),
+  );
+
+  server.registerTool(
+    "log_saved_meal",
+    {
+      title: "Log a saved meal",
+      description:
+        "Logs a saved meal from find_saved_meals again, with the numbers it was saved with. `portion` scales the whole meal (0.5 = half, 2 = double). If the user changed something (no rice, different amount), log it as a new meal with search_foods and log_meal instead.",
+      inputSchema: z.object({
+        saved_meal_id: z.uuid(),
+        portion: z
+          .number()
+          .min(MIN_SAVED_PORTION)
+          .max(MAX_SAVED_PORTION)
+          .default(1),
+        day: daySchema,
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("log_saved_meal", ctx, (db, user) =>
+        logSavedMealTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "add_weigh_in",
+    {
+      title: "Add a weigh-in",
+      description:
+        "Saves a weigh-in for now, as the user read it off the scale.",
+      inputSchema: z.object({
+        weight: z.number().positive().max(900),
+        unit: z.enum(["lb", "kg"]),
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("add_weigh_in", ctx, (db, user) =>
+        addWeighInTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "log_run",
+    {
+      title: "Log a run",
+      description:
+        "Saves a run the user tells you about (for runs not synced from Strava), which can change the day's targets. Returns the day's updated targets.",
+      inputSchema: z.object({
+        distance: z.number().positive().max(160),
+        unit: z.enum(["mi", "km"]),
+        day: daySchema,
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("log_run", ctx, (db, user) => logRunTool(db, user.userId, input)),
+  );
+
+  server.registerTool(
+    "recent_logs",
+    {
+      title: "Recent logs",
+      description:
+        "Meals, weigh-ins and hand-entered runs from the last few days, newest first, each with the kind and id undo_log needs.",
+      inputSchema: z.object({
+        days: z.number().int().min(1).max(8).default(2),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ days }, ctx) =>
+      runTool("recent_logs", ctx, (db, user) =>
+        recentLogsTool(db, user.userId, days),
+      ),
+  );
+
+  server.registerTool(
+    "undo_log",
+    {
+      title: "Remove a log",
+      description:
+        "Deletes one meal, weigh-in or hand-entered run by its kind and id (from recent_logs or the tool that saved it). Confirm with the user first; this can't be undone.",
+      inputSchema: undoSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    (input, ctx) =>
+      runTool("undo_log", ctx, (db, user) =>
+        undoLogTool(db, user.userId, input),
       ),
   );
 }

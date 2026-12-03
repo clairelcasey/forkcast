@@ -20,7 +20,7 @@ import {
   searchFoods,
   type FoodDetail,
 } from "@/server/nutrition";
-import { recordSavedMeal } from "@/server/saved-meals";
+import { markSavedMealUsed, recordSavedMeal } from "@/server/saved-meals";
 import { getToday } from "./get-today";
 import { ToolError, type ToolAnswer } from "./run-tool";
 
@@ -69,7 +69,7 @@ export async function searchFoodsTool(
 }
 
 /** The day to log on: today, or one of the last MAX_DAYS_BACK days. */
-async function resolveDay(db: DbClient, userId: string, day?: string) {
+export async function resolveDay(db: DbClient, userId: string, day?: string) {
   const { data: profile } = await db
     .from("profiles")
     .select("timezone")
@@ -99,14 +99,16 @@ async function resolveDay(db: DbClient, userId: string, day?: string) {
  * meal (so typing it in the app later is instant) and returns what was saved
  * with the day's totals.
  */
-async function saveConnectorMeal(
+export async function saveConnectorMeal(
   db: DbClient,
   userId: string,
   meal: {
     description: string;
     items: MealItem[];
-    source: "ai" | "label";
+    source: "ai" | "label" | "cache";
     day: Awaited<ReturnType<typeof resolveDay>>;
+    /** Re-logging this saved meal (counted as used, not re-recorded). */
+    savedMealId?: string;
   },
 ): Promise<ToolAnswer> {
   const { date, today } = meal.day;
@@ -130,11 +132,13 @@ async function saveConnectorMeal(
     .single();
   if (error || !inserted) throw new Error(`meal_logs insert: ${error?.code}`);
 
-  const savedMealId = await recordSavedMeal({
-    text: description,
-    items: meal.items,
-    ...totals,
-  });
+  const savedMealId = meal.savedMealId
+    ? await markSavedMealUsed(meal.savedMealId)
+    : await recordSavedMeal({
+        text: description,
+        items: meal.items,
+        ...totals,
+      });
   if (savedMealId) {
     await db
       .from("meal_logs")
@@ -165,6 +169,7 @@ async function saveConnectorMeal(
       (i) =>
         `- ${i.name}, ${i.quantity}: ${i.calories} kcal, ${i.protein_g} g protein${i.from ? ` (${i.from})` : ""}`,
     ),
+    `(Log id ${inserted.id}; undo_log removes it.)`,
     "",
     dayAnswer.text,
   ];
@@ -180,6 +185,7 @@ async function saveConnectorMeal(
         items,
       },
       day: dayAnswer.data as TodayView,
+      undo: { kind: "meal", id: inserted.id },
     },
     text: lines.join("\n"),
   };
