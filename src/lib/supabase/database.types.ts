@@ -598,6 +598,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      delete_my_account: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
       hook_before_user_created: { Args: { event: Json }; Returns: Json };
       mark_strava_synced: {
         Args: Record<PropertyKey, never>;

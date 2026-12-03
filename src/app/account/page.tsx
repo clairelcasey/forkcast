@@ -1,0 +1,81 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCurrentUser } from "@/lib/supabase/server";
+import { isDemoUser } from "@/server/demo";
+import { SignOutButton } from "../sign-out-button";
+import { DeleteAccount } from "./delete-account";
+
+export const metadata: Metadata = { title: "Account" };
+
+export default function AccountPage() {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <header className="flex items-center gap-2">
+        <Link
+          href="/"
+          aria-label="Back to today"
+          className="-ml-2 flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+        >
+          <ChevronLeft className="size-5" />
+        </Link>
+        <h1 className="text-xl font-semibold">Account</h1>
+      </header>
+      <Suspense
+        fallback={<div className="h-40 animate-pulse rounded-xl bg-muted" />}
+      >
+        <AccountDetails />
+      </Suspense>
+    </main>
+  );
+}
+
+// Reads cookies, so it renders inside <Suspense>.
+async function AccountDetails() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const demo = await isDemoUser(user.id);
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Signed in</CardTitle>
+          <p className="text-sm break-all text-muted-foreground">
+            {demo ? "Demo account" : user.email}
+          </p>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <Link
+            href="/stats"
+            className="flex h-11 items-center justify-between rounded-md border px-4 text-sm hover:bg-accent"
+          >
+            AI stats <span aria-hidden>›</span>
+          </Link>
+          <div className="self-start">
+            <SignOutButton />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Delete account</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {demo ? (
+            <p className="text-sm text-muted-foreground">
+              The demo account can&apos;t be deleted. Its data is made up and
+              resets on each visit.
+            </p>
+          ) : (
+            <DeleteAccount />
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+}

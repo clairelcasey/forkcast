@@ -21,6 +21,12 @@ export default function HomePage({
           >
             Stats
           </Link>
+          <Link
+            href="/account"
+            className="flex h-11 items-center rounded-md px-3 text-sm text-muted-foreground hover:bg-accent"
+          >
+            Account
+          </Link>
           <SignOutButton />
         </div>
       </header>

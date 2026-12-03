@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import {
   Card,
@@ -11,7 +12,13 @@ import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
+type LoginSearchParams = Promise<{ deleted?: string }>;
+
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: LoginSearchParams;
+}) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
       <Card>
@@ -21,10 +28,28 @@ export default function LoginPage() {
             Sign in with your email and password.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
+          <Suspense fallback={null}>
+            <DeletedNote searchParams={searchParams} />
+          </Suspense>
           <LoginForm demo={demoLoginConfigured()} />
         </CardContent>
       </Card>
     </main>
+  );
+}
+
+// After "Delete my account" (src/app/account/actions.ts).
+async function DeletedNote({
+  searchParams,
+}: {
+  searchParams: LoginSearchParams;
+}) {
+  const { deleted } = await searchParams;
+  if (deleted !== "1") return null;
+  return (
+    <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+      Your account and all its data were deleted.
+    </p>
   );
 }
