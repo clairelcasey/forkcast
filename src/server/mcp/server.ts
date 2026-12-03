@@ -2,13 +2,15 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
-import { logMealTool, searchFoodsTool } from "./foods";
+import { labelItemSchema } from "@/lib/connector/label";
+import { logLabelTool, logMealTool, searchFoodsTool } from "./foods";
 import { getToday } from "./get-today";
 import { runTool } from "./run-tool";
 
 /** Guidance claude.ai sees when it connects (rule 5: accuracy first). */
 export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It stores meals and works out every number itself from USDA entries; never invent or estimate calories or protein yourself.
 To log a meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
+Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 export function registerTools(server: McpServer) {
@@ -90,6 +92,41 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("log_meal", ctx, (db, user) =>
         logMealTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "log_label_item",
+    {
+      title: "Log from a nutrition label",
+      description:
+        "Saves foods whose numbers are printed by the maker: a nutrition label the user photographed or read out, or a chain's published nutrition page. Copy calories, protein, carbs and fat exactly as printed for one serving, and say how many servings were eaten. Forkcast checks the numbers add up and saves nothing if they don't. Never use this for estimates or home-cooked food: use search_foods and log_meal.",
+      inputSchema: z.object({
+        description: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe('What the user would type, e.g. "chobani strawberry".'),
+        items: z.array(labelItemSchema).min(1).max(MAX_ITEMS),
+        day: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe(
+            "A past day (YYYY-MM-DD, up to 7 days back). Leave out for today.",
+          ),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    (input, ctx) =>
+      runTool("log_label_item", ctx, (db, user) =>
+        logLabelTool(db, user.userId, input),
       ),
   );
 }

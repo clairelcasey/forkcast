@@ -15,6 +15,13 @@ export const mealItemSchema = z.object({
   food: foodEntrySchema.optional(),
   /** Amount in the food's basis unit (g or ml). */
   amount: z.number().positive().max(3000).optional(),
+  /** Numbers copied from a package label or a chain's published page. */
+  label: z
+    .object({
+      kind: z.enum(["package", "published"]),
+      source_url: z.url().max(500).nullable(),
+    })
+    .optional(),
 });
 
 export type MealItem = z.infer<typeof mealItemSchema>;

@@ -7,7 +7,7 @@ export type StatsLog = {
   id: string;
   logged_at: string;
   input_text: string | null;
-  source: "ai" | "cache" | "manual";
+  source: "ai" | "cache" | "manual" | "label";
   calories: number;
   protein_g: number;
   parsed_source: "ai" | "cache" | null;
