@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { seedDemoAccount } from "@/lib/demo/seed";
+import { readLogParam } from "@/lib/meals/log-link";
 import { createClient } from "@/lib/supabase/server";
 import { demoCredentials } from "@/server/demo";
 
@@ -41,7 +42,9 @@ export async function signIn(
     return { error: "That email and password don't match." };
   }
 
-  redirect("/");
+  // Back to a "Log in Forkcast" line, if sign-in interrupted one.
+  const log = readLogParam(formData.get("log"));
+  redirect(log ? `/?log=${encodeURIComponent(log)}` : "/");
 }
 
 export async function signUp(

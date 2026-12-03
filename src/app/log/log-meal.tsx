@@ -203,6 +203,7 @@ export function LogMeal({
   timeZone,
   userId,
   recent = [],
+  prefill = null,
 }: {
   /** The day shown on the home screen; new meals default to it. */
   date: string;
@@ -210,10 +211,12 @@ export function LogMeal({
   timeZone: string;
   userId: string;
   recent?: RecentMeal[];
+  /** From a /?log= link: shown in the box and looked up right away. */
+  prefill?: string | null;
 }) {
   const router = useRouter();
   const online = useOnline();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(prefill ?? "");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [pending, startTransition] = useTransition();
@@ -426,6 +429,22 @@ export function LogMeal({
       }
     });
   }
+
+  // A /?log= link: look the line up once, then drop it from the address so a
+  // reload doesn't look it up again. Nothing is saved until the card is.
+  const prefillDone = useRef(false);
+  useEffect(() => {
+    if (!prefill || prefillDone.current) return;
+    prefillDone.current = true;
+    openDraft(prefill, {
+      clientId: crypto.randomUUID(),
+      typedAt: new Date().toISOString(),
+      fromQueue: false,
+    });
+    router.replace(date === today ? "/" : `/?day=${date}`, { scroll: false });
+    // Runs once per page load; the link's line doesn't change after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
