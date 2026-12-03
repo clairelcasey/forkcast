@@ -1,0 +1,107 @@
+# Using Forkcast from Claude
+
+Forkcast can be added to claude.ai as a **custom connector**. Then you can log
+meals, read the day's targets and fix mistakes from a Claude chat, on the web
+or in the iPhone app, without switching to Forkcast.
+
+The chat handles the conversation: photos, menus, "what should I order?".
+Forkcast keeps the record and works out every number itself.
+
+## Set it up (once)
+
+1. **Supabase dashboard** (production project), Authentication → OAuth Server:
+   - turn the OAuth 2.1 server on;
+   - set the authorization path to `/oauth/consent`;
+   - create an OAuth app as a **Public** client (PKCE, no secret) with the
+     redirect URL `https://claude.ai/api/mcp/auth_callback`. Copy its client ID.
+2. **claude.ai**: Connectors (in Settings or Customize) → **Add custom connector**.
+   - URL: `https://<your-app>/api/mcp`
+   - Advanced settings: paste the client ID as the OAuth client ID and leave
+     the secret blank.
+3. Click **Connect**, sign in to Forkcast, and tap **Allow** on the consent
+   page.
+
+The demo account can't connect. To disconnect, remove the connector in
+claude.ai.
+
+## What Claude can do
+
+| Tool               | What it does                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `get_today`        | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Up to 7 days back. |
+| `find_saved_meals` | Meals you've logged before, by name or nickname, or the ones you usually eat around now.                      |
+| `log_saved_meal`   | Logs a saved meal again with its stored numbers. Half, double, etc.                                           |
+| `search_foods`     | Searches USDA, with household measures ("1 cup = 158 g").                                                     |
+| `log_meal`         | Saves USDA entries and gram amounts. Forkcast looks each entry up again and computes the numbers.             |
+| `log_label_item`   | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.             |
+| `add_weigh_in`     | A weigh-in for now, in lb or kg.                                                                              |
+| `log_run`          | A run you tell it about (when Strava didn't record it).                                                       |
+| `recent_logs`      | Recent meals, weigh-ins and hand-entered runs, with ids.                                                      |
+| `undo_log`         | Removes one of those. Claude asks first.                                                                      |
+
+What Claude never gets: workouts or Strava data (it sees only the day type
+and the targets), and nothing from another account. Every call runs as you,
+under row-level security, and is recorded in `connector_calls` (tool, ok or
+error, time taken; never what you typed).
+
+Saving asks you to tap **Allow** in the chat, unless you've told claude.ai to
+always allow that tool.
+
+## Claude Project instructions
+
+For the best results, make a Claude Project called "Forkcast", turn the
+connector on for it, and paste this into the project's instructions:
+
+```text
+You help me log food in Forkcast through the Forkcast connector. Accuracy
+matters more than speed.
+
+Logging a meal:
+1. Check find_saved_meals first. If I've had it before and nothing changed,
+   log it with log_saved_meal (portion 0.5 for half, 2 for double).
+2. Otherwise ask before guessing: portion size, cooked or dry/raw weight,
+   cooking oil or butter, sauces and dressing, brand. Ask as many questions as
+   you need, a few at a time.
+3. search_foods for each item, one at a time, with a plain name that includes
+   how it was cooked. Pick the entry that matches how I measured it, and turn
+   cups, pieces or servings into grams with that entry's household measures or
+   label serving.
+4. Show me the items and amounts you plan to save, then call log_meal.
+5. If nothing in USDA fits, tell me and ask. Never make up numbers.
+
+Packaged food: if I show you the label, use log_label_item with the numbers
+exactly as printed. Chain restaurants: use log_label_item only with numbers
+from the chain's own nutrition page, and include its link. Never use
+log_label_item for estimates or home cooking.
+
+Eating out: use get_today to see what's left for the day, then suggest up to
+three orders that fit, each with one easy swap (for example dressing on the
+side). For chains, use their published nutrition. For a menu photo or link
+from an independent spot, read only what's there; if it's unreadable, ask for
+a better photo or the link instead of guessing dishes.
+
+Mistakes: find the entry with recent_logs and remove it with undo_log after I
+confirm.
+
+Tone: short and neutral. No judgment about what or how much I ate.
+```
+
+## How it works
+
+```
+claude.ai chat ──(MCP over HTTPS, OAuth token)──▶ Forkcast /api/mcp (Vercel)
+                                                    │  runs as the signed-in user (RLS)
+                                                    ├─▶ USDA FoodData Central
+                                                    └─▶ Supabase Postgres
+```
+
+- The endpoint is an MCP server (`mcp-handler`, stateless Streamable HTTP) in
+  `src/app/api/mcp/route.ts`; tools are in `src/server/mcp/`, with the plain
+  logic in `src/lib/connector/`.
+- Sign-in is Supabase's OAuth 2.1 server. The access token is an ordinary
+  Supabase user token with a `client_id` claim; browser session tokens are
+  refused. No service role.
+- Claude sends food ids and grams, never calories or protein. Label numbers
+  are the one exception and must pass a 4/4/9 calorie check.
+- Meals saved this way show "from Claude" in the app's list (and "label
+  numbers" when they came from a label).

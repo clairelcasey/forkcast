@@ -44,15 +44,16 @@ Seven flows make up v1. Logging and the repeat-meal cache come first because eve
    - Check the saved-meal cache first. On a hit, show the saved meal with no AI call.
    - On a miss, Claude splits the line into items, matches each to a nutrition-database entry and estimates portions.
    - Show an editable confirm card with items, macros and a confidence label. One tap saves it.
+   - Or log from a Claude chat (photos of plates and labels included) through the Forkcast connector; Forkcast still computes the numbers.
 3. **Repeat meals.** Every confirmed meal becomes a reusable saved meal.
    - Nicknames: "my usual Sweetgreen" or "breakfast A" fill in instantly.
    - Similar-meal suggestions from text embeddings: "Same as your Harvest Bowl from Nov 12?"
    - Context suggestions before typing, by place, time of day and day of week.
    - Changes: "usual bowl, no rice" adjusts the saved meal instead of re-estimating it.
-4. **What to order.** Pick a restaurant by search or from what's nearby.
-   - Chains: use published nutrition data.
-   - Independent spots: paste a menu link or take a photo; Claude reads it and estimates nutrition.
-   - Return the top 3 orders for today's remaining targets, each with one swap, such as dressing on the side. Tapping one pre-fills the log.
+4. **What to order.** Happens in a Claude chat through the Forkcast connector (see `docs/claude-connector.md`), not in the app.
+   - Claude reads today's remaining targets with `get_today` (no workout data).
+   - Chains: their published nutrition. Independent spots: a menu link or photo shared in the chat; unreadable means ask, never guess dishes.
+   - Claude suggests up to 3 orders, each with one swap, such as dressing on the side. The chosen one is logged from the chat.
 5. **Day-type targets.** Pull activities from Strava, classify the day in plain code (rest, Pilates or strength, run, long run) and set that day's targets. A manual button covers unrecorded Pilates.
 6. **Weigh-ins.** Entered by hand, or sent from Apple Health by an optional iOS Shortcut. The app only shows a smoothed trend.
 7. **Weekly review.** Shown in the app each Monday, with no notification: average protein, intake against target, weight trend, cache hit rate and one suggestion for the week.
@@ -136,7 +137,7 @@ The phone never holds an API key. It signs in with Supabase, reads its own rows 
 | Server logic | Next.js server routes on Vercel | Keeps API keys off the phone; one deploy |
 | AI | Claude API, small fast model | Cheapest per log; hard monthly spend limit |
 | Nutrition data | USDA FoodData Central; Nutritionix or FatSecret | Free whole-food data; brands and chains |
-| Restaurants | Google Places API | Finds the restaurant; menus come from links or photos |
+| Restaurants | None (claude.ai connector, #55) | Menus come from links or photos shared in a Claude chat; no Places API |
 | Workouts | Strava API | Where my runs already live |
 | Weight | Manual entry; optional iOS Shortcut | The web can't read Apple Health |
 | Errors and analytics | Sentry, PostHog | Free tiers |
@@ -209,7 +210,7 @@ V1 is done when I've logged every meal for 2 straight weeks without wanting to q
 3. **Cache:** saved meals, nicknames, similar-meal suggestions, changes to saved meals.
 4. **Targets:** Strava connect and sync, day types, manual Pilates button, guardrails, manual weigh-ins with a smoothed trend.
 5. **Eval and polish:** 50-case eval set in CI, ai_calls cost view, demo account, README and architecture diagram.
-6. **What to order:** restaurant search, chain data, menu photo or link, top 3 with swaps.
+6. **What to order:** in Claude through the connector (#55): `get_today`, chain nutrition pages, menu photos or links, top 3 with swaps. No Google Places.
 7. **Weekly review:** in-app Monday summary.
 8. **Later:** optional weight Shortcut, then a public landing page for non-users.
 
