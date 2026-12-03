@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "eval": "tsx evals/run.ts",
+    "seed:demo": "tsx --env-file-if-exists=.env.local scripts/seed-demo.ts",
     "db:types": "supabase gen types typescript --local --schema public > src/lib/supabase/database.types.ts && prettier --write --log-level warn src/lib/supabase/database.types.ts",
     "test": "vitest run",
     "test:watch": "vitest"

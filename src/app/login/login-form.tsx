@@ -4,14 +4,38 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { signIn, signUp, type LoginState } from "./actions";
+import { signIn, signInDemo, signUp, type LoginState } from "./actions";
 
 type Mode = "sign-in" | "sign-up";
 
-export function LoginForm() {
+export function LoginForm({ demo = false }: { demo?: boolean }) {
   const [mode, setMode] = useState<Mode>("sign-in");
   // Remount on mode change so each form starts with a clean state.
-  return <CredentialsForm key={mode} mode={mode} onSwitch={setMode} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <CredentialsForm key={mode} mode={mode} onSwitch={setMode} />
+      {demo ? <DemoForm /> : null}
+    </div>
+  );
+}
+
+/** One tap into the demo account (made-up data), for interviews. */
+function DemoForm() {
+  const [state, action, pending] = useActionState<LoginState>(signInDemo, {});
+  return (
+    <form
+      action={action}
+      className="flex flex-col gap-2 border-t pt-6 text-center"
+    >
+      <Button type="submit" variant="outline" size="lg" disabled={pending}>
+        {pending ? "Opening the demo…" : "Try the demo"}
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        Two weeks of made-up meals, runs and weigh-ins.
+      </p>
+      {state.error ? <FormMessage>{state.error}</FormMessage> : null}
+    </form>
+  );
 }
 
 function CredentialsForm({

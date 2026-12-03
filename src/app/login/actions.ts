@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { seedDemoAccount } from "@/lib/demo/seed";
 import { createClient } from "@/lib/supabase/server";
+import { demoCredentials } from "@/server/demo";
 
 export type LoginState = { error?: string; notice?: string };
 
@@ -75,6 +77,39 @@ export async function signUp(
   if (data.session) redirect("/");
 
   return { notice: "Check your email to confirm, then sign in here." };
+}
+
+/**
+ * "Try the demo": signs in to the shared demo account and refreshes its fake
+ * data, so every visit starts from the same two weeks.
+ */
+export async function signInDemo(): Promise<LoginState> {
+  const credentials = demoCredentials();
+  if (!credentials) return { error: "The demo isn't set up yet." };
+
+  const supabase = await createClient();
+  let { data, error } = await supabase.auth.signInWithPassword(credentials);
+  if (error?.code === "invalid_credentials") {
+    // First visit: create the demo account. The allowlist hook only lets
+    // this email in, and its is_demo flag comes from allowed_users.
+    const signUp = await supabase.auth.signUp(credentials);
+    if (!signUp.error) {
+      ({ data, error } = await supabase.auth.signInWithPassword(credentials));
+    }
+  }
+  if (error || !data.user) {
+    return { error: "Couldn't open the demo. Try again in a minute." };
+  }
+  try {
+    // As the demo user, under RLS; refuses any account not marked is_demo.
+    await seedDemoAccount(supabase, data.user.id);
+  } catch (err) {
+    console.error(
+      "demo reseed failed",
+      err instanceof Error ? err.message : "",
+    );
+  }
+  redirect("/");
 }
 
 export async function signOut() {
