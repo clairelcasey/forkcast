@@ -9,6 +9,7 @@ import {
   mealLocalDate,
   mealTotals,
 } from "@/lib/meals/meal-math";
+import { mealEdit } from "@/lib/meals/edits";
 import { mealItemsSchema, type MealItem } from "@/lib/meals/item-schema";
 import { applyModifiers } from "@/lib/meals/modifiers";
 import { mealMatchKey } from "@/lib/meals/normalize";
@@ -204,6 +205,15 @@ const saveSchema = z.object({
   /** When the meal was typed, for logs queued offline. Defaults to now. */
   loggedAt: z.iso.datetime({ offset: true }).optional(),
   items: mealItemsSchema,
+  /** The confirm card as it first opened (AI or saved meal), for edit tracking. */
+  parsed: z
+    .object({
+      source: z.enum(["ai", "cache"]),
+      items: mealItemsSchema,
+      /** Typing → card, measured on the device. */
+      ms: z.number().int().min(0).max(600_000).optional(),
+    })
+    .optional(),
 });
 
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -255,6 +265,7 @@ export async function saveMealLog(
   }
 
   const totals = mealTotals(meal.items);
+  const edit = meal.parsed ? mealEdit(meal.parsed.items, meal.items) : null;
   const { data: inserted, error } = await supabase
     .from("meal_logs")
     .insert({
@@ -270,6 +281,16 @@ export async function saveMealLog(
       source: meal.source,
       confidence: meal.source === "manual" ? null : mealConfidence(meal.items),
       modifiers: meal.modifiers?.length ? meal.modifiers : null,
+      ...(meal.parsed && edit
+        ? {
+            parsed_source: meal.parsed.source,
+            parsed_items: meal.parsed.items,
+            parsed_calories: edit.parsed.calories,
+            parsed_protein_g: edit.parsed.protein_g,
+            edited: edit.edited,
+            parse_ms: meal.parsed.ms ?? null,
+          }
+        : {}),
     })
     .select("id")
     .single();

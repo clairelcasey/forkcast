@@ -213,6 +213,7 @@ export type Database = {
           client_id: string | null;
           confidence: string | null;
           created_at: string;
+          edited: boolean | null;
           fat_g: number | null;
           id: string;
           input_text: string | null;
@@ -220,6 +221,11 @@ export type Database = {
           local_date: string;
           logged_at: string;
           modifiers: Json | null;
+          parse_ms: number | null;
+          parsed_calories: number | null;
+          parsed_items: Json | null;
+          parsed_protein_g: number | null;
+          parsed_source: string | null;
           portion: number;
           protein_g: number;
           saved_meal_id: string | null;
@@ -235,6 +241,7 @@ export type Database = {
           client_id?: string | null;
           confidence?: string | null;
           created_at?: string;
+          edited?: boolean | null;
           fat_g?: number | null;
           id?: string;
           input_text?: string | null;
@@ -242,6 +249,11 @@ export type Database = {
           local_date: string;
           logged_at?: string;
           modifiers?: Json | null;
+          parse_ms?: number | null;
+          parsed_calories?: number | null;
+          parsed_items?: Json | null;
+          parsed_protein_g?: number | null;
+          parsed_source?: string | null;
           portion?: number;
           protein_g: number;
           saved_meal_id?: string | null;
@@ -256,6 +268,7 @@ export type Database = {
           client_id?: string | null;
           confidence?: string | null;
           created_at?: string;
+          edited?: boolean | null;
           fat_g?: number | null;
           id?: string;
           input_text?: string | null;
@@ -263,6 +276,11 @@ export type Database = {
           local_date?: string;
           logged_at?: string;
           modifiers?: Json | null;
+          parse_ms?: number | null;
+          parsed_calories?: number | null;
+          parsed_items?: Json | null;
+          parsed_protein_g?: number | null;
+          parsed_source?: string | null;
           portion?: number;
           protein_g?: number;
           saved_meal_id?: string | null;
