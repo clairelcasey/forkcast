@@ -61,6 +61,7 @@ export type SuggestedMeal = {
   useCount: number;
   lastUsedAt: string | null;
   items: MealItem[];
+  recipeId: string | null;
 };
 
 /** Fuzzy matches shown while typing, and the bar for "Same as …?". */
@@ -76,6 +77,7 @@ const toSuggested = (m: SuggestedMeal): SuggestedMeal => ({
   useCount: m.useCount,
   lastUsedAt: m.lastUsedAt,
   items: m.items,
+  recipeId: m.recipeId,
 });
 
 /** Saved meals matching what's typed so far (no AI). */

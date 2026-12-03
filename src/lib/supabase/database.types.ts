@@ -744,6 +744,7 @@ export type Database = {
           name: string;
           nickname: string;
           protein_g: number;
+          recipe_id: string;
           score: number;
           use_count: number;
         }[];

@@ -17,10 +17,12 @@ export type SavedMeal = {
   protein_g: number;
   useCount: number;
   lastUsedAt: string | null;
+  /** Set when this is a recipe's serving (issue #56). */
+  recipeId: string | null;
 };
 
 const COLUMNS =
-  "id, name, nickname, items, calories, protein_g, use_count, last_used_at";
+  "id, name, nickname, items, calories, protein_g, use_count, last_used_at, recipe_id";
 
 type Row = {
   id: string;
@@ -31,6 +33,7 @@ type Row = {
   protein_g: number;
   use_count: number;
   last_used_at: string | null;
+  recipe_id: string | null;
 };
 
 /** Null when the stored items no longer validate (treated as a cache miss). */
@@ -46,6 +49,7 @@ function toSavedMeal(row: Row): SavedMeal | null {
     protein_g: Number(row.protein_g),
     useCount: row.use_count,
     lastUsedAt: row.last_used_at,
+    recipeId: row.recipe_id,
   };
 }
 
