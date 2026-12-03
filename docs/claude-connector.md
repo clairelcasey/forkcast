@@ -26,18 +26,22 @@ claude.ai.
 
 ## What Claude can do
 
-| Tool               | What it does                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `get_today`        | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Up to 7 days back. |
-| `find_saved_meals` | Meals you've logged before, by name or nickname, or the ones you usually eat around now.                      |
-| `log_saved_meal`   | Logs a saved meal again with its stored numbers. Half, double, etc.                                           |
-| `search_foods`     | Searches USDA, with household measures ("1 cup = 158 g").                                                     |
-| `log_meal`         | Saves USDA entries and gram amounts. Forkcast looks each entry up again and computes the numbers.             |
-| `log_label_item`   | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.             |
-| `add_weigh_in`     | A weigh-in for now, in lb or kg.                                                                              |
-| `log_run`          | A run you tell it about (when Strava didn't record it).                                                       |
-| `recent_logs`      | Recent meals, weigh-ins and hand-entered runs, with ids.                                                      |
-| `undo_log`         | Removes one of those. Claude asks first.                                                                      |
+| Tool                         | What it does                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `get_today`                  | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Up to 7 days back.                  |
+| `find_saved_meals`           | Meals you've logged before, by name or nickname, or the ones you usually eat around now.                                       |
+| `log_saved_meal`             | Logs a saved meal again with its stored numbers. Half, double, etc.                                                            |
+| `search_foods`               | Searches USDA, with household measures ("1 cup = 158 g").                                                                      |
+| `log_meal`                   | Saves USDA entries and gram amounts. Forkcast looks each entry up again and computes the numbers.                              |
+| `log_label_item`             | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.                              |
+| `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
+| `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
+| `recent_logs`                | Recent meals, weigh-ins and hand-entered runs, with ids.                                                                       |
+| `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
+| `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |
+| `save_recipe`                | Saves a recipe (link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.                  |
+| `list_recipes`, `get_recipe` | Your recipes, with per-serving numbers and the breakdown by ingredient.                                                        |
+| `update_recipe_servings`     | Changes how many servings a recipe makes; earlier logs keep their numbers.                                                     |
 
 What Claude never gets: workouts or Strava data (it sees only the day type
 and the targets), and nothing from another account. Every call runs as you,
@@ -79,6 +83,14 @@ three orders that fit, each with one easy swap (for example dressing on the
 side). For chains, use their published nutrition. For a menu photo or link
 from an independent spot, read only what's there; if it's unreadable, ask for
 a better photo or the link instead of guessing dishes.
+
+Recipes: when I share a recipe link, screenshot or notes, keep only the
+title, link, yield and ingredient lines (never the instructions). Ask how many
+servings I split it into, which brands I use, whether amounts are dry or
+cooked, and how much oil or marinade ends up thrown out. search_foods every
+line, show me preview_recipe's table, fix anything I correct, then
+save_recipe. To log a serving, use the recipe's saved meal with
+log_saved_meal.
 
 Mistakes: find the entry with recent_logs and remove it with undo_log after I
 confirm.
