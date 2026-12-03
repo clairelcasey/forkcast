@@ -38,6 +38,7 @@ type MealRow = {
   protein_g: number;
   local_date: string;
   source: string;
+  via: string;
 };
 
 // The log box, today's remaining targets and today's meals. Reads cookies, so render it inside
@@ -106,7 +107,7 @@ export async function Today({
     supabase
       .from("meal_logs")
       .select(
-        "id, logged_at, input_text, items, calories, protein_g, local_date, source",
+        "id, logged_at, input_text, items, calories, protein_g, local_date, source, via",
       )
       .eq("user_id", user.id)
       .eq("local_date", date)
@@ -340,6 +341,7 @@ function MealList({
                   {time.format(new Date(meal.logged_at))} ·{" "}
                   {Math.round(Number(meal.calories))} kcal ·{" "}
                   {round1(Number(meal.protein_g))}g protein
+                  {meal.via === "connector" ? " · from Claude" : null}
                 </p>
               </EditMealButton>
               <form action={deleteMealLog.bind(null, meal.id)}>

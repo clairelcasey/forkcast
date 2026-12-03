@@ -40,7 +40,6 @@ export async function getToday(
     userId,
     today,
     Number(profile.max_loss_lb_per_week),
-    db,
   );
   const [targets, { data: meals, error }] = await Promise.all([
     targetsForDate(
@@ -55,7 +54,6 @@ export async function getToday(
         estimatedBaseline: weight.maintenance,
         lossCorrection: weight.lossCorrection,
       },
-      db,
     ),
     db
       .from("meal_logs")

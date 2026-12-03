@@ -1,0 +1,175 @@
+[
+  {
+    "fdcId": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "dataType": "SR Legacy",
+    "foodNutrients": [
+      {
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        },
+        "amount": 143.0
+      },
+      {
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        },
+        "amount": 12.56
+      },
+      {
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        },
+        "amount": 9.51
+      },
+      {
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        },
+        "amount": 0.72
+      },
+      {
+        "nutrient": {
+          "id": 1057,
+          "unitName": "mg"
+        },
+        "amount": 0.0
+      }
+    ],
+    "foodPortions": [
+      {
+        "amount": 1.0,
+        "modifier": "cup (4.86 large eggs)",
+        "portionDescription": null,
+        "gramWeight": 243.0,
+        "measureUnit": {
+          "name": "undetermined"
+        }
+      },
+      {
+        "amount": 1.0,
+        "modifier": "medium",
+        "portionDescription": null,
+        "gramWeight": 44.0,
+        "measureUnit": {
+          "name": "undetermined"
+        }
+      },
+      {
+        "amount": 1.0,
+        "modifier": "extra large",
+        "portionDescription": null,
+        "gramWeight": 56.0,
+        "measureUnit": {
+          "name": "undetermined"
+        }
+      },
+      {
+        "amount": 1.0,
+        "modifier": "small",
+        "portionDescription": null,
+        "gramWeight": 38.0,
+        "measureUnit": {
+          "name": "undetermined"
+        }
+      }
+    ]
+  },
+  {
+    "fdcId": 2646170,
+    "description": "Chicken, breast, boneless, skinless, raw",
+    "dataType": "Foundation",
+    "foodNutrients": [
+      {
+        "nutrient": {
+          "id": 2047,
+          "unitName": "kcal"
+        },
+        "amount": 106.034
+      },
+      {
+        "nutrient": {
+          "id": 2048,
+          "unitName": "kcal"
+        },
+        "amount": 112.20227
+      },
+      {
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        },
+        "amount": 22.525
+      },
+      {
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        },
+        "amount": 1.934
+      },
+      {
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        },
+        "amount": 0
+      }
+    ],
+    "foodPortions": [
+      {
+        "amount": 1.0,
+        "modifier": null,
+        "portionDescription": null,
+        "gramWeight": 114.0,
+        "measureUnit": {
+          "name": "RACC"
+        }
+      }
+    ]
+  },
+  {
+    "fdcId": 2305404,
+    "description": "PLAIN GREEK NONFAT YOGURT, PLAIN",
+    "dataType": "Branded",
+    "brandOwner": "Commonwealth Dairy, LLC",
+    "brandName": "GREEN MOUNTAIN CREAMERY",
+    "servingSize": 227.0,
+    "servingSizeUnit": "g",
+    "householdServingFullText": "8 ONZ",
+    "foodNutrients": [
+      {
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        },
+        "amount": 9.25
+      },
+      {
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        },
+        "amount": 0.0
+      },
+      {
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        },
+        "amount": 53.0
+      },
+      {
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        },
+        "amount": 4.41
+      }
+    ]
+  }
+]

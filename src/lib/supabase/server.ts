@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { publicEnv } from "@/lib/env";
 import type { Database } from "./database.types";
+import { scopedClient } from "./scoped";
 
 /** A Supabase client typed with the schema (cookie- or token-based). */
 export type DbClient = SupabaseClient<Database>;
@@ -12,7 +13,10 @@ export type DbClient = SupabaseClient<Database>;
 // Server client for Server Components, Server Actions and route handlers.
 // It acts as the signed-in user (never the service role), so RLS applies.
 // Create a new one per request.
-export async function createClient() {
+export async function createClient(): Promise<DbClient> {
+  // A claude.ai connector tool call: its token's client (see ./scoped.ts).
+  const scoped = scopedClient();
+  if (scoped) return scoped;
   // supabase-js reads the clock (session expiry), which partial prerendering
   // forbids, so render anything that uses this client at request time.
   await connection();

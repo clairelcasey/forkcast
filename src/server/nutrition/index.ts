@@ -1,9 +1,14 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { FoodEntry, NutritionProvider, SearchOptions } from "./types";
+import type {
+  FoodDetail,
+  FoodEntry,
+  NutritionProvider,
+  SearchOptions,
+} from "./types";
 import { createUsdaProvider } from "./usda";
 
-export type { FoodEntry } from "./types";
+export type { FoodDetail, FoodEntry, FoodPortion } from "./types";
 export { NutritionSearchError } from "./types";
 
 let provider: NutritionProvider | undefined;
@@ -24,6 +29,14 @@ export function searchFoods(
   options?: SearchOptions,
 ): Promise<FoodEntry[]> {
   return getProvider().search(query, options);
+}
+
+/** Entries by id, freshly from the database (missing ids are left out). */
+export function getFoods(
+  ids: string[],
+  options?: SearchOptions,
+): Promise<FoodDetail[]> {
+  return getProvider().getFoods(ids, options);
 }
 
 /**

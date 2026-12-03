@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
   NutritionSearchError,
+  type FoodDetail,
   type FoodEntry,
+  type FoodPortion,
   type NutritionProvider,
   type SearchOptions,
 } from "./types";
@@ -10,6 +12,10 @@ import {
 // Search results give nutrients per 100 g (per 100 ml for some branded
 // drinks), including branded foods.
 const SEARCH_URL = "https://api.nal.usda.gov/fdc/v1/foods/search";
+// Lookup by id (full format: nutrients nested, plus household portions).
+const FOODS_URL = "https://api.nal.usda.gov/fdc/v1/foods";
+/** The API's limit for one lookup. */
+export const MAX_IDS_PER_LOOKUP = 20;
 const TIMEOUT_MS = 8000;
 
 // Generic foods (whole ingredients) and branded/packaged foods are searched
@@ -137,6 +143,90 @@ export function normalizeUsdaSearch(body: unknown): FoodEntry[] {
     .filter((f): f is FoodEntry => f !== null);
 }
 
+const detailSchema = z.object({
+  fdcId: z.number(),
+  foodNutrients: z.array(
+    z.object({
+      nutrient: z.object({ id: z.number(), unitName: z.string() }).optional(),
+      amount: z.number().optional(),
+    }),
+  ),
+  foodPortions: z
+    .array(
+      z.object({
+        amount: z.number().nullish(),
+        modifier: z.string().nullish(),
+        portionDescription: z.string().nullish(),
+        gramWeight: z.number().nullish(),
+        measureUnit: z.object({ name: z.string().nullish() }).nullish(),
+      }),
+    )
+    .optional(),
+});
+
+/** Units that carry no meaning in a label ("RACC" is a reference amount). */
+const SILENT_UNITS = new Set(["undetermined", "racc", ""]);
+
+function portionLabel(p: {
+  amount?: number | null;
+  modifier?: string | null;
+  portionDescription?: string | null;
+  measureUnit?: { name?: string | null } | null;
+}): string {
+  const unit = p.measureUnit?.name?.trim() ?? "";
+  const words = [
+    SILENT_UNITS.has(unit.toLowerCase()) ? "" : unit,
+    p.modifier?.trim() || p.portionDescription?.trim() || "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const amount =
+    p.amount && p.amount > 0 ? Math.round(p.amount * 100) / 100 : 1;
+  if (!words)
+    return unit.toLowerCase() === "racc"
+      ? "1 reference serving"
+      : `${amount} serving`;
+  return `${amount} ${words}`;
+}
+
+/**
+ * Turns one USDA lookup result (full format) into a FoodDetail: the same
+ * numbers as a search result, plus household portions. Null when it lacks
+ * energy or protein.
+ */
+export function normalizeUsdaDetail(raw: unknown): FoodDetail | null {
+  const parsed = detailSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  // The search format keeps nutrient ids and amounts at the top level.
+  const entry = normalizeUsdaFood({
+    ...(raw as object),
+    foodNutrients: parsed.data.foodNutrients.flatMap((n) =>
+      n.nutrient && n.amount !== undefined
+        ? [
+            {
+              nutrientId: n.nutrient.id,
+              unitName: n.nutrient.unitName,
+              value: n.amount,
+            },
+          ]
+        : [],
+    ),
+  });
+  if (!entry) return null;
+  const portions: FoodPortion[] = (parsed.data.foodPortions ?? []).flatMap(
+    (p) =>
+      p.gramWeight && p.gramWeight > 0
+        ? [
+            {
+              label: portionLabel(p),
+              grams: Math.round(p.gramWeight * 10) / 10,
+            },
+          ]
+        : [],
+  );
+  return { ...entry, portions };
+}
+
 export function createUsdaProvider(
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
@@ -172,8 +262,47 @@ export function createUsdaProvider(
     return normalizeUsdaSearch(await response.json());
   }
 
+  async function getFoods(
+    ids: string[],
+    { signal }: SearchOptions = {},
+  ): Promise<FoodDetail[]> {
+    const fdcIds = [...new Set(ids)]
+      .filter((id) => /^\d{1,10}$/.test(id))
+      .slice(0, MAX_IDS_PER_LOOKUP)
+      .map(Number);
+    if (fdcIds.length === 0) return [];
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const response = await fetchImpl(FOODS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": apiKey },
+      body: JSON.stringify({ fdcIds }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      cache: "no-store",
+    }).catch((err: unknown) => {
+      throw new NutritionSearchError(
+        `USDA lookup failed: ${(err as Error).name}`,
+      );
+    });
+    // USDA answers 404 when none of the ids exist.
+    if (response.status === 404) return [];
+    if (!response.ok) {
+      throw new NutritionSearchError(
+        `USDA lookup returned ${response.status}`,
+        response.status,
+      );
+    }
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) {
+      throw new NutritionSearchError("Unexpected USDA lookup response");
+    }
+    return body
+      .map(normalizeUsdaDetail)
+      .filter((f): f is FoodDetail => f !== null);
+  }
+
   return {
     id: "usda",
+    getFoods,
     async search(query, { limit = 5, signal }: SearchOptions = {}) {
       const q = query.trim();
       if (!q) return [];
