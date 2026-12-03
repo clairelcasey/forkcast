@@ -270,6 +270,7 @@ export type Database = {
           timezone: string;
           updated_at: string;
           user_id: string;
+          via: string;
         };
         ComputedFields: never;
         Insert: {
@@ -298,6 +299,7 @@ export type Database = {
           timezone: string;
           updated_at?: string;
           user_id?: string;
+          via?: string;
         };
         Update: {
           calories?: number;
@@ -325,6 +327,7 @@ export type Database = {
           timezone?: string;
           updated_at?: string;
           user_id?: string;
+          via?: string;
         };
         Relationships: [
           {

@@ -4,6 +4,7 @@ import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
+import { runWithClient } from "@/lib/supabase/scoped";
 import type { DbClient } from "@/lib/supabase/server";
 import { connectorUser, tokenClient, type ConnectorUser } from "./auth";
 
@@ -54,7 +55,8 @@ export async function runTool(
         "demo",
       );
 
-    const answer = await fn(db, user);
+    // Server helpers that call createClient() get this token's client too.
+    const answer = await runWithClient(db, () => fn(db, user));
     return {
       content: [{ type: "text", text: answer.text }],
       structuredContent: answer.data,

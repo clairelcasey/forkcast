@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient, type DbClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import {
   estimateMaintenance,
   isUnderFueling,
@@ -24,10 +24,8 @@ export async function weightSummary(
   userId: string,
   today: string,
   maxLossLbPerWeek: number,
-  /** The user's own client; defaults to the cookie session. */
-  db?: DbClient,
 ): Promise<WeightSummary> {
-  const supabase = db ?? (await createClient());
+  const supabase = await createClient();
   const now = new Date();
   const since = new Date(`${today}T00:00:00Z`);
   since.setUTCDate(since.getUTCDate() - LOOKBACK_DAYS);

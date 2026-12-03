@@ -22,6 +22,12 @@ export type FoodEntry = {
   kind: string;
 };
 
+/** A household measure from the database, e.g. "1 large" = 50 g. */
+export type FoodPortion = { label: string; grams: number };
+
+/** An entry looked up by id, with its household measures (may be empty). */
+export type FoodDetail = FoodEntry & { portions: FoodPortion[] };
+
 export type SearchOptions = {
   /** Max entries per group (generic and branded). */
   limit?: number;
@@ -35,6 +41,8 @@ export type SearchOptions = {
 export interface NutritionProvider {
   id: NutritionProviderId;
   search(query: string, options?: SearchOptions): Promise<FoodEntry[]>;
+  /** Entries by provider id; ids that don't exist are left out. */
+  getFoods(ids: string[], options?: SearchOptions): Promise<FoodDetail[]>;
 }
 
 export class NutritionSearchError extends Error {

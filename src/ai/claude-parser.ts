@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
+import { macrosFor } from "@/lib/meals/meal-math";
 import type { FoodEntry, SearchOptions } from "@/server/nutrition/types";
 import { costUsd, PARSER_MODEL } from "./models";
 import { PICK_SYSTEM, SPLIT_SYSTEM } from "./prompts";
@@ -208,14 +209,8 @@ export function createClaudeParser(deps: {
   };
 }
 
-/** Calories and protein for `amount` of a food, in the food's basis unit. */
-export function macrosFor(food: FoodEntry, amount: number) {
-  const factor = amount / food.basis.amount;
-  return {
-    calories: Math.round(food.calories * factor * 10) / 10,
-    protein_g: Math.round(food.protein_g * factor * 10) / 10,
-  };
-}
+// Shared with the claude.ai connector's log_meal.
+export { macrosFor } from "@/lib/meals/meal-math";
 
 /** Returns a problem description, or null when every pick is usable. */
 export function checkPicks(

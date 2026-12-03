@@ -1,4 +1,5 @@
 import type { Confidence } from "@/ai/types";
+import type { FoodEntry } from "@/server/nutrition/types";
 import { localDate } from "@/lib/targets/targets";
 
 /** Quick size chips on the confirm card. ½ covers shared plates. */
@@ -11,6 +12,15 @@ export type PortionedItem = {
   /** Share of the portion eaten: 0.5 for "split fries". */
   portion: number;
 };
+
+/** Calories and protein for `amount` of a food, in the food's basis unit. */
+export function macrosFor(food: FoodEntry, amount: number) {
+  const factor = amount / food.basis.amount;
+  return {
+    calories: Math.round(food.calories * factor * 10) / 10,
+    protein_g: Math.round(food.protein_g * factor * 10) / 10,
+  };
+}
 
 export function itemMacros(item: PortionedItem) {
   return {
