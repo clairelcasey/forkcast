@@ -4,6 +4,7 @@
 // day looks the same.
 
 import { costUsd, PARSER_MODEL } from "@/ai/models";
+import { addDays, zonedTime } from "@/lib/meals/days";
 import { mealTotals } from "@/lib/meals/meal-math";
 import type { MealItem } from "@/lib/meals/item-schema";
 import { METERS_PER_MILE, runCaloriesEstimate } from "@/lib/targets/manual-run";
@@ -208,50 +209,6 @@ export function rng(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** The UTC instant of a local wall-clock time in a time zone. */
-export function zonedTime(
-  date: string,
-  hour: number,
-  minute: number,
-  timeZone: string,
-): Date {
-  const [y, m, d] = date.split("-").map(Number);
-  const wall = Date.UTC(y, m - 1, d, hour, minute);
-  const offsetAt = (t: number) => {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        hourCycle: "h23",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-        .formatToParts(new Date(t))
-        .map((p) => [p.type, p.value]),
-    );
-    const asUtc = Date.UTC(
-      Number(parts.year),
-      Number(parts.month) - 1,
-      Number(parts.day),
-      Number(parts.hour),
-      Number(parts.minute),
-    );
-    return asUtc - t;
-  };
-  // Two passes settle DST boundaries.
-  let t = wall - offsetAt(wall);
-  t = wall - offsetAt(t);
-  return new Date(t);
-}
-
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();

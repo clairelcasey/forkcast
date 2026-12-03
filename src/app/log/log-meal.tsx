@@ -15,8 +15,15 @@ import {
   mealConfidence,
   mealTotals,
   PORTION_CHIPS,
-  type DayChoice,
 } from "@/lib/meals/meal-math";
+import {
+  addDays,
+  dayLabel,
+  isLoggableDate,
+  MAX_DAYS_BACK,
+} from "@/lib/meals/days";
+import { mealItemsSchema } from "@/lib/meals/item-schema";
+import { localDate } from "@/lib/targets/targets";
 import {
   idbQueue,
   syncQueue,
@@ -29,8 +36,10 @@ import {
   parseMealText,
   saveMealLog,
   suggestSavedMeals,
+  updateMealLog,
   type SuggestedMeal,
 } from "./actions";
+import { useMealEdit, type EditableMeal } from "./meal-edit";
 
 type DraftItem = {
   key: string;
@@ -63,6 +72,8 @@ type Draft = {
   items: DraftItem[];
   /** The card as it first opened (AI or saved meal), for edit tracking. */
   parsed?: QueueEntry["parsed"];
+  /** Editing a meal that was already logged: its id and day. */
+  edit?: { logId: string; date: string };
 };
 
 type SavedContext = {
@@ -187,10 +198,15 @@ function useOnline() {
  * saved without a connection wait in IndexedDB and sync when back online.
  */
 export function LogMeal({
+  date,
+  today,
   timeZone,
   userId,
   recent = [],
 }: {
+  /** The day shown on the home screen; new meals default to it. */
+  date: string;
+  today: string;
   timeZone: string;
   userId: string;
   recent?: RecentMeal[];
@@ -219,6 +235,20 @@ export function LogMeal({
   const [flash, setFlash] = useState<Flash | null>(null);
   const [matches, setMatches] = useState<SuggestedMeal[]>([]);
   const [similar, setSimilar] = useState<Similar | null>(null);
+  // A meal tapped in the list opens here for editing (not over another card).
+  const { register } = useMealEdit();
+  const busy = Boolean(draft) || pending || Boolean(similar);
+  useEffect(() => {
+    register(
+      busy
+        ? null
+        : (meal) => {
+            setMatches([]);
+            setDraft(editDraft(meal));
+          },
+    );
+    return () => register(null);
+  }, [register, busy]);
   const latestQuery = useRef(0);
 
   // Type-ahead: saved meals matching what's typed so far (debounced).
@@ -271,6 +301,7 @@ export function LogMeal({
           nickname: e.nickname,
           modifiers: e.modifiers,
           day: e.day,
+          date: e.date,
           loggedAt: e.queuedAt,
           items: e.items,
           parsed: e.parsed,
@@ -459,7 +490,7 @@ export function LogMeal({
       typedAt: new Date().toISOString(),
       fromQueue: false,
     };
-    if (isLateNight(new Date(base.typedAt), timeZone)) {
+    if (date === today && isLateNight(new Date(base.typedAt), timeZone)) {
       const items = meal.items.map(savedToDraftItem);
       setDraft({
         ...base,
@@ -482,6 +513,7 @@ export function LogMeal({
       text: meal.name,
       queuedAt: base.typedAt,
       day: "today",
+      ...(date === today ? {} : { date }),
       source: "cache",
       savedMealId: meal.id,
       items: meal.items,
@@ -507,6 +539,7 @@ export function LogMeal({
           source: "cache",
           savedMealId: meal.id,
           day: "today",
+          ...(date === today ? {} : { date }),
           items: meal.items,
         });
         setFlash(
@@ -710,6 +743,8 @@ export function LogMeal({
           // Remount per meal so field state starts fresh.
           key={draft.clientId}
           draft={draft}
+          viewedDate={date}
+          today={today}
           timeZone={timeZone}
           onChange={setDraft}
           onReestimate={() => reestimate(draft)}
@@ -807,6 +842,8 @@ function QueueList({
 
 function ConfirmCard({
   draft,
+  viewedDate,
+  today,
   timeZone,
   onChange,
   onReestimate,
@@ -815,6 +852,8 @@ function ConfirmCard({
   onCancel,
 }: {
   draft: Draft;
+  viewedDate: string;
+  today: string;
   timeZone: string;
   onChange: (draft: Draft) => void;
   onReestimate: () => void;
@@ -824,11 +863,25 @@ function ConfirmCard({
 }) {
   const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // Decided once when the card opens, so the question doesn't appear mid-edit.
-  const [askDay] = useState(() =>
-    isLateNight(new Date(draft.typedAt), timeZone),
+  // Decided once when the card opens, so the question doesn't change
+  // mid-edit. Late at night a new meal for today asks which day it's for.
+  const [askDay] = useState(
+    () =>
+      !draft.edit &&
+      viewedDate === today &&
+      isLateNight(new Date(draft.typedAt), timeZone),
   );
-  const [day, setDay] = useState<DayChoice | null>(askDay ? null : "today");
+  const [date, setDate] = useState<string | null>(() => {
+    if (draft.edit) return draft.edit.date;
+    if (askDay) return null;
+    // A line queued offline belongs to the day it was typed.
+    if (draft.fromQueue) {
+      const typed = localDate(new Date(draft.typedAt), timeZone);
+      return isLoggableDate(typed, today) ? typed : today;
+    }
+    return viewedDate;
+  });
+  const editing = Boolean(draft.edit);
   const [nickname, setNicknameText] = useState(draft.saved?.nickname ?? "");
   const [change, setChange] = useState<"none" | "version" | null>(null);
 
@@ -852,7 +905,7 @@ function ConfirmCard({
   const canSave =
     draft.items.length > 0 &&
     draft.items.every((i) => i.name.trim()) &&
-    day !== null &&
+    date !== null &&
     (!editedSaved || change !== null) &&
     !saving;
 
@@ -888,7 +941,8 @@ function ConfirmCard({
     clientId: draft.clientId,
     text: draft.inputText,
     queuedAt: draft.typedAt,
-    day: day ?? "today",
+    day: "today",
+    date: date ?? today,
     source: draft.source,
     savedMealId: draft.savedMealId,
     savedMealChange,
@@ -899,9 +953,27 @@ function ConfirmCard({
   });
 
   function save() {
-    if (!canSave || day === null) return;
+    if (!canSave || date === null) return;
     setError(null);
     const items = toQueuedItems(draft.items);
+    if (draft.edit) {
+      const logId = draft.edit.logId;
+      startSaving(async () => {
+        if (!navigator.onLine) {
+          setError("Editing needs a connection. Try again when you're online.");
+          return;
+        }
+        let result: { error?: string };
+        try {
+          result = await updateMealLog({ id: logId, date, items, manual });
+        } catch {
+          result = { error: "Couldn't save. Try again." };
+        }
+        if (result.error) setError(result.error);
+        else await onDone();
+      });
+      return;
+    }
     startSaving(async () => {
       // No connection: keep it in the queue; it syncs when back online.
       if (!navigator.onLine) return onQueue(queueEntry(items));
@@ -915,7 +987,8 @@ function ConfirmCard({
           savedMealChange,
           nickname: nicknameChange,
           modifiers: draft.modifiers,
-          day,
+          day: "today",
+          date,
           // Queued lines keep the time they were typed.
           loggedAt: draft.fromQueue ? draft.typedAt : undefined,
           items,
@@ -936,7 +1009,11 @@ function ConfirmCard({
       <CardHeader className="flex flex-row items-start justify-between gap-3">
         <div className="min-w-0">
           <CardTitle className="text-base">
-            {manual ? "Enter this meal" : "Check this meal"}
+            {editing
+              ? "Edit this meal"
+              : manual
+                ? "Enter this meal"
+                : "Check this meal"}
           </CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {draft.note ??
@@ -999,22 +1076,24 @@ function ConfirmCard({
           </span>
         </p>
 
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor={`${draft.clientId}-nick`}
-            className="text-xs text-muted-foreground"
-          >
-            Nickname (optional)
-          </label>
-          <Input
-            id={`${draft.clientId}-nick`}
-            value={nickname}
-            onChange={(e) => setNicknameText(e.target.value)}
-            placeholder="e.g. usual bowl"
-            maxLength={40}
-            autoComplete="off"
-          />
-        </div>
+        {!editing ? (
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor={`${draft.clientId}-nick`}
+              className="text-xs text-muted-foreground"
+            >
+              Nickname (optional)
+            </label>
+            <Input
+              id={`${draft.clientId}-nick`}
+              value={nickname}
+              onChange={(e) => setNicknameText(e.target.value)}
+              placeholder="e.g. usual bowl"
+              maxLength={40}
+              autoComplete="off"
+            />
+          </div>
+        ) : null}
 
         {editedSaved ? (
           <fieldset className="flex flex-col gap-2">
@@ -1042,24 +1121,13 @@ function ConfirmCard({
           </fieldset>
         ) : null}
 
-        {askDay ? (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm">Which day is this for?</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(["yesterday", "today"] as const).map((d) => (
-                <Button
-                  key={d}
-                  type="button"
-                  variant={day === d ? "default" : "outline"}
-                  aria-pressed={day === d}
-                  onClick={() => setDay(d)}
-                >
-                  {d === "today" ? "Today" : "Yesterday"}
-                </Button>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
+        <DayPicker
+          id={`${draft.clientId}-day`}
+          value={date}
+          today={today}
+          question={askDay}
+          onChange={setDate}
+        />
 
         {error ? (
           <p role="alert" className="text-sm text-muted-foreground">
@@ -1075,7 +1143,7 @@ function ConfirmCard({
             Enter numbers instead
           </Button>
         ) : null}
-        {draft.source === "cache" && draft.saved ? (
+        {!editing && draft.source === "cache" && draft.saved ? (
           <Button
             type="button"
             variant="ghost"
@@ -1332,4 +1400,102 @@ function ReadingCard({
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * Which day a meal is for: Today, Yesterday, or an earlier day in the last
+ * week. `question` asks before anything is picked (late at night).
+ */
+function DayPicker({
+  id,
+  value,
+  today,
+  question,
+  onChange,
+}: {
+  id: string;
+  value: string | null;
+  today: string;
+  question: boolean;
+  onChange: (date: string) => void;
+}) {
+  const yesterday = addDays(today, -1);
+  const earlier = value !== null && value < yesterday;
+  const [picking, setPicking] = useState(earlier);
+  const chip = (selected: boolean) =>
+    cn(
+      "h-9 rounded-full border px-3 text-sm transition-colors",
+      selected
+        ? "border-primary bg-primary text-primary-foreground"
+        : "bg-background text-foreground hover:bg-accent",
+    );
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm">
+        {question ? "Which day is this for?" : "Day"}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {[today, yesterday].map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={value === d}
+            className={chip(value === d)}
+            onClick={() => {
+              setPicking(false);
+              onChange(d);
+            }}
+          >
+            {dayLabel(d, today)}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={earlier}
+          className={chip(earlier || picking)}
+          onClick={() => {
+            setPicking(true);
+            if (!earlier) onChange(addDays(today, -2));
+          }}
+        >
+          {earlier && value ? dayLabel(value, today) : "Earlier…"}
+        </button>
+      </div>
+      {picking ? (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Date</span>
+          <Input
+            id={id}
+            type="date"
+            className="h-11 w-auto"
+            min={addDays(today, -MAX_DAYS_BACK)}
+            max={addDays(today, -2)}
+            value={earlier && value ? value : addDays(today, -2)}
+            onChange={(e) => {
+              if (isLoggableDate(e.target.value, today))
+                onChange(e.target.value);
+            }}
+          />
+        </label>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** A logged meal opened for editing, as a draft for the confirm card. */
+function editDraft(meal: EditableMeal): Draft {
+  const parsed = mealItemsSchema.safeParse(meal.items);
+  const items: DraftItem[] = parsed.success
+    ? parsed.data.map(savedToDraftItem)
+    : [blankItem(meal.inputText ?? "")];
+  return {
+    clientId: crypto.randomUUID(),
+    inputText: meal.inputText ?? "",
+    typedAt: new Date().toISOString(),
+    fromQueue: false,
+    source: meal.source,
+    note: "Changes apply to this log only.",
+    items,
+    edit: { logId: meal.id, date: meal.localDate },
+  };
 }

@@ -48,7 +48,8 @@ async function homeNetworkFirst(request) {
     if (response.redirected) {
       // Signed out (sent to /login): forget the last user's page.
       await cache.delete(HOME);
-    } else if (response.ok) {
+    } else if (response.ok && !new URL(request.url).searchParams.has("day")) {
+      // Only today's page is kept for offline use, not a past day's.
       await cache.put(HOME, response.clone());
     }
     return response;

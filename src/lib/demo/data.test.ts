@@ -2,22 +2,11 @@ import { describe, expect, it } from "vitest";
 import { mealTotals } from "@/lib/meals/meal-math";
 import { mealItemsSchema } from "@/lib/meals/item-schema";
 import { calorieChange, HEAVY_EDIT_CHANGE } from "@/lib/meals/edits";
-import { buildDemoData, DEMO_DAYS, zonedTime } from "./data";
+import { buildDemoData, DEMO_DAYS } from "./data";
 
 // Wednesday 2026-12-02, 9pm in New York.
 const NOW = new Date("2026-12-03T02:00:00Z");
 const TODAY = "2026-12-02";
-
-describe("zonedTime", () => {
-  it("converts New York wall time to UTC, across DST", () => {
-    expect(
-      zonedTime("2026-12-02", 8, 0, "America/New_York").toISOString(),
-    ).toBe("2026-12-02T13:00:00.000Z");
-    expect(
-      zonedTime("2026-07-01", 8, 0, "America/New_York").toISOString(),
-    ).toBe("2026-07-01T12:00:00.000Z");
-  });
-});
 
 describe("buildDemoData", () => {
   const data = buildDemoData(NOW, TODAY);
