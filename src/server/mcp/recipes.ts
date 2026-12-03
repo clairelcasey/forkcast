@@ -1,0 +1,182 @@
+import "server-only";
+import {
+  buildIngredients,
+  cleanSourceUrl,
+  usdaId,
+  type RecipeIngredientInput,
+} from "@/lib/recipes/recipe";
+import { recipeText, recipeView } from "@/lib/recipes/view";
+import { storedEntry } from "@/lib/connector/log-meal";
+import type { DbClient } from "@/lib/supabase/server";
+import { getFoods, NutritionSearchError } from "@/server/nutrition";
+import type { FoodEntry } from "@/server/nutrition/types";
+import { getRecipe, listRecipes, saveRecipe, viewOf } from "@/server/recipes";
+import { nicknameTaken } from "@/server/saved-meals";
+import { mealMatchKey } from "@/lib/meals/normalize";
+import { ToolError, type ToolAnswer } from "./run-tool";
+
+export type RecipeInput = {
+  title: string;
+  source_url?: string;
+  yield_text?: string;
+  servings: number;
+  ingredients: RecipeIngredientInput[];
+  notes?: string;
+};
+
+/** Looks every entry up again in USDA and computes the lines (rule 5). */
+async function checkedIngredients(inputs: RecipeIngredientInput[]) {
+  const ids = inputs
+    .map((i) => (i.food_id ? usdaId(i.food_id) : null))
+    .filter((id): id is string => id !== null);
+  const details = ids.length
+    ? await getFoods(ids).catch((err) => {
+        if (err instanceof NutritionSearchError)
+          throw new ToolError(
+            "The USDA database didn't answer. Try again in a minute.",
+            "usda_unavailable",
+          );
+        throw err;
+      })
+    : [];
+  // Household measures aren't stored with the recipe.
+  const foods = new Map<string, FoodEntry>(
+    details.map((d) => [`${d.provider}:${d.providerId}`, storedEntry(d)]),
+  );
+  const built = buildIngredients(inputs, foods);
+  if (!built.ok)
+    throw new ToolError(
+      `Nothing was saved. ${built.problems.join(" ")}`,
+      "bad_ingredients",
+    );
+  return built.ingredients;
+}
+
+function sourceUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const url = cleanSourceUrl(raw);
+  if (!url)
+    throw new ToolError("The recipe link must be an https address.", "bad_url");
+  return url;
+}
+
+/** The whole recipe's lines and a serving's numbers, without saving. */
+export async function previewRecipeTool(
+  input: RecipeInput,
+): Promise<ToolAnswer> {
+  const ingredients = await checkedIngredients(input.ingredients);
+  const view = recipeView({
+    id: null,
+    title: input.title,
+    source_url: sourceUrl(input.source_url),
+    yield_text: input.yield_text ?? null,
+    servings: input.servings,
+    ingredients,
+    notes: input.notes ?? null,
+    saved_meal_id: null,
+    nickname: null,
+  });
+  return { data: { ...view }, text: recipeText(view) };
+}
+
+export async function saveRecipeTool(
+  db: DbClient,
+  userId: string,
+  input: RecipeInput & { recipe_id?: string; nickname?: string },
+): Promise<ToolAnswer> {
+  const ingredients = await checkedIngredients(input.ingredients);
+  const existing = input.recipe_id
+    ? await getRecipe(userId, input.recipe_id)
+    : null;
+  if (input.recipe_id && !existing)
+    throw new ToolError(
+      "That recipe isn't there. Check list_recipes.",
+      "not_found",
+    );
+  if (
+    input.nickname &&
+    (await nicknameTaken(
+      userId,
+      input.nickname,
+      mealMatchKey(input.title),
+      existing?.saved_meal_id ?? undefined,
+    ))
+  ) {
+    throw new ToolError(
+      `"${input.nickname}" is already a nickname for another meal.`,
+      "nickname_taken",
+    );
+  }
+  const saved = await saveRecipe({
+    id: input.recipe_id ?? null,
+    title: input.title,
+    source_url: sourceUrl(input.source_url),
+    yield_text: input.yield_text ?? null,
+    servings: input.servings,
+    ingredients,
+    notes: input.notes ?? null,
+    nickname: input.nickname,
+  });
+  if (!saved.ok)
+    throw new ToolError(
+      saved.reason === "name_taken"
+        ? "Another saved meal already has that name or nickname. Pick another title or nickname."
+        : "That recipe isn't there. Check list_recipes.",
+      saved.reason,
+    );
+  return getRecipeTool(db, userId, saved.recipe_id, "Saved. ");
+}
+
+export async function listRecipesTool(userId: string): Promise<ToolAnswer> {
+  const recipes = await listRecipes(userId);
+  const text = recipes.length
+    ? recipes
+        .map(
+          (r) =>
+            `${r.recipe_id} ${r.title}${r.nickname ? ` (nickname "${r.nickname}")` : ""}: ${r.servings} servings` +
+            (r.per_serving
+              ? `, ${r.per_serving.calories} kcal and ${r.per_serving.protein_g} g protein each`
+              : ""),
+        )
+        .join("\n")
+    : "No recipes yet.";
+  return { data: { recipes }, text };
+}
+
+export async function getRecipeTool(
+  _db: DbClient,
+  userId: string,
+  id: string,
+  prefix = "",
+): Promise<ToolAnswer> {
+  const recipe = await getRecipe(userId, id);
+  if (!recipe)
+    throw new ToolError(
+      "That recipe isn't there. Check list_recipes.",
+      "not_found",
+    );
+  const view = viewOf(recipe);
+  return { data: { ...view }, text: prefix + recipeText(view) };
+}
+
+/** New servings: a new saved-meal version, so old logs keep their numbers. */
+export async function updateRecipeServingsTool(
+  db: DbClient,
+  userId: string,
+  input: { recipe_id: string; servings: number },
+): Promise<ToolAnswer> {
+  const recipe = await getRecipe(userId, input.recipe_id);
+  if (!recipe)
+    throw new ToolError(
+      "That recipe isn't there. Check list_recipes.",
+      "not_found",
+    );
+  const saved = await saveRecipe({
+    ...recipe,
+    servings: input.servings,
+    nickname: undefined,
+  });
+  if (!saved.ok)
+    throw new ToolError("Couldn't update the recipe.", saved.reason);
+  return getRecipeTool(db, userId, recipe.id, "Updated. ");
+}

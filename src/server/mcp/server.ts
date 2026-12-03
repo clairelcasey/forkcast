@@ -4,6 +4,11 @@ import { z } from "zod";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
 import { labelItemSchema } from "@/lib/connector/label";
 import {
+  MAX_INGREDIENTS,
+  MAX_SERVINGS,
+  recipeIngredientInputSchema,
+} from "@/lib/recipes/recipe";
+import {
   MAX_SAVED_PORTION,
   MIN_SAVED_PORTION,
   undoSchema,
@@ -18,6 +23,13 @@ import {
   recentLogsTool,
   undoLogTool,
 } from "./logs";
+import {
+  getRecipeTool,
+  listRecipesTool,
+  previewRecipeTool,
+  saveRecipeTool,
+  updateRecipeServingsTool,
+} from "./recipes";
 import { runTool } from "./run-tool";
 
 /** Guidance claude.ai sees when it connects (rule 5: accuracy first). */
@@ -25,6 +37,7 @@ export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It sto
 Before searching USDA, try find_saved_meals: a meal the user has logged before is logged again with log_saved_meal (portion 0.5 for half, 2 for double), using the numbers it was saved with.
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
+Recipes: to add one, read the link, screenshot or notes the user gives you (store only the title, link, yield and ingredient lines, never the instructions), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe. Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
@@ -274,6 +287,124 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("undo_log", ctx, (db, user) =>
         undoLogTool(db, user.userId, input),
+      ),
+  );
+
+  const recipeFields = {
+    title: z.string().trim().min(1).max(120),
+    source_url: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .describe("The recipe's https link, if it has one."),
+    yield_text: z
+      .string()
+      .trim()
+      .max(60)
+      .optional()
+      .describe('The recipe\'s own yield, e.g. "4 servings" or "8 to 12".'),
+    servings: z
+      .number()
+      .positive()
+      .max(MAX_SERVINGS)
+      .describe("How many servings the user actually splits it into."),
+    ingredients: z
+      .array(recipeIngredientInputSchema)
+      .min(1)
+      .max(MAX_INGREDIENTS)
+      .describe("Every ingredient line, with WHOLE-recipe amounts."),
+    notes: z
+      .string()
+      .trim()
+      .max(1000)
+      .optional()
+      .describe(
+        "The user's own notes (changes they make). Never the recipe's instructions.",
+      ),
+  };
+
+  server.registerTool(
+    "preview_recipe",
+    {
+      title: "Preview a recipe",
+      description:
+        "Computes a recipe's numbers without saving: each line with the USDA entry it uses and its calories, protein, carbs and fat for the whole recipe, plus a serving's numbers. Show this to the user and fix wrong picks (dry vs cooked, raw vs cooked) before save_recipe.",
+      inputSchema: z.object(recipeFields),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    (input, ctx) =>
+      runTool("preview_recipe", ctx, () => previewRecipeTool(input)),
+  );
+
+  server.registerTool(
+    "save_recipe",
+    {
+      title: "Save a recipe",
+      description:
+        "Saves a recipe to Forkcast with a saved meal for one serving (logged with log_saved_meal). Pass recipe_id to update an existing recipe; a change to the serving makes a new version and leaves earlier logs unchanged. Every line needs a food_id, printed label numbers, or a skip (salt, water, to taste only).",
+      inputSchema: z.object({
+        recipe_id: z.uuid().optional(),
+        ...recipeFields,
+        nickname: z
+          .string()
+          .trim()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe('A short name to log it by, e.g. "chile tofu".'),
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("save_recipe", ctx, (db, user) =>
+        saveRecipeTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "list_recipes",
+    {
+      title: "List recipes",
+      description:
+        "The user's saved recipes with servings and per-serving numbers.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (_input, ctx) =>
+      runTool("list_recipes", ctx, (_db, user) => listRecipesTool(user.userId)),
+  );
+
+  server.registerTool(
+    "get_recipe",
+    {
+      title: "Get a recipe",
+      description:
+        "One recipe: link, servings, per-serving numbers, every ingredient line with its numbers for the whole recipe, notes, and the saved_meal_id to log a serving.",
+      inputSchema: z.object({ recipe_id: z.uuid() }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ recipe_id }, ctx) =>
+      runTool("get_recipe", ctx, (db, user) =>
+        getRecipeTool(db, user.userId, recipe_id),
+      ),
+  );
+
+  server.registerTool(
+    "update_recipe_servings",
+    {
+      title: "Change a recipe's servings",
+      description:
+        "Changes how many servings a recipe is split into. Makes a new version of its saved meal; earlier logs keep their numbers.",
+      inputSchema: z.object({
+        recipe_id: z.uuid(),
+        servings: z.number().positive().max(MAX_SERVINGS),
+      }),
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (input, ctx) =>
+      runTool("update_recipe_servings", ctx, (db, user) =>
+        updateRecipeServingsTool(db, user.userId, input),
       ),
   );
 }

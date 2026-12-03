@@ -99,7 +99,7 @@ export function displayName(food: FoodEntry): string {
 }
 
 /** The entry as stored on a meal item (household measures aren't kept). */
-function storedEntry(food: FoodDetail): FoodEntry {
+export function storedEntry(food: FoodDetail): FoodEntry {
   return {
     provider: food.provider,
     providerId: food.providerId,
