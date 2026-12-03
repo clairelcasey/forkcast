@@ -19,6 +19,7 @@ export class NotDemoAccountError extends Error {
 const USER_TABLES = [
   "meal_logs",
   "saved_meals",
+  "recipes",
   "workouts",
   "weigh_ins",
   "day_targets",

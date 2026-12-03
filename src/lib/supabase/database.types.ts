@@ -434,6 +434,49 @@ export type Database = {
         };
         Relationships: [];
       };
+      recipes: {
+        Row: {
+          archived: boolean;
+          created_at: string;
+          id: string;
+          ingredients: NonNullable<Json>;
+          notes: string | null;
+          servings: number;
+          source_url: string | null;
+          title: string;
+          updated_at: string;
+          user_id: string;
+          yield_text: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived?: boolean;
+          created_at?: string;
+          id?: string;
+          ingredients: NonNullable<Json>;
+          notes?: string | null;
+          servings: number;
+          source_url?: string | null;
+          title: string;
+          updated_at?: string;
+          user_id?: string;
+          yield_text?: string | null;
+        };
+        Update: {
+          archived?: boolean;
+          created_at?: string;
+          id?: string;
+          ingredients?: NonNullable<Json>;
+          notes?: string | null;
+          servings?: number;
+          source_url?: string | null;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+          yield_text?: string | null;
+        };
+        Relationships: [];
+      };
       saved_meals: {
         Row: {
           archived: boolean;
@@ -450,6 +493,7 @@ export type Database = {
           nickname: string | null;
           place_id: string | null;
           protein_g: number;
+          recipe_id: string | null;
           superseded_by: string | null;
           updated_at: string;
           use_count: number;
@@ -472,6 +516,7 @@ export type Database = {
           nickname?: string | null;
           place_id?: string | null;
           protein_g?: number;
+          recipe_id?: string | null;
           superseded_by?: string | null;
           updated_at?: string;
           use_count?: number;
@@ -493,6 +538,7 @@ export type Database = {
           nickname?: string | null;
           place_id?: string | null;
           protein_g?: number;
+          recipe_id?: string | null;
           superseded_by?: string | null;
           updated_at?: string;
           use_count?: number;
@@ -505,6 +551,13 @@ export type Database = {
             columns: ["place_id"];
             isOneToOne: false;
             referencedRelation: "places";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "saved_meals_recipe_id_fkey";
+            columns: ["recipe_id"];
+            isOneToOne: false;
+            referencedRelation: "recipes";
             referencedColumns: ["id"];
           },
           {
@@ -653,6 +706,23 @@ export type Database = {
           p_protein_g: number;
         };
         Returns: string;
+      };
+      save_recipe: {
+        Args: {
+          p_calories: number;
+          p_ingredients: Json;
+          p_items: Json;
+          p_match_key: string;
+          p_nickname: string;
+          p_notes: string;
+          p_protein_g: number;
+          p_recipe_id: string;
+          p_servings: number;
+          p_source_url: string;
+          p_title: string;
+          p_yield_text: string;
+        };
+        Returns: Json;
       };
       save_strava_connection: {
         Args: {
