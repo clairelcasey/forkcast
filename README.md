@@ -180,6 +180,14 @@ Strava and no account deletion. Users can't change the demo flag themselves.
 With both variables set, the login page shows **Try the demo**: one tap signs
 in and reseeds, so every visit starts from fresh data ending today.
 
+## Using Forkcast from Claude
+
+Forkcast is also a custom connector for claude.ai: log meals, check what's
+left for the day and fix mistakes from a Claude chat, on the web or the iPhone
+app. Claude picks USDA entries and amounts; Forkcast computes the numbers and
+never shares workouts or Strava data. Setup, the tool list and a copy-paste
+Claude Project prompt are in [docs/claude-connector.md](docs/claude-connector.md).
+
 ## "Log in Forkcast" links
 
 `https://<your-app>/?log=<what you ate>` opens the home screen with that line
