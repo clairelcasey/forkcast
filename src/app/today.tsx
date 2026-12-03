@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { X } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,14 @@ import { kgToLb } from "@/lib/weight/trend";
 import { WeightCard, type WeightView } from "./weight/weight-card";
 import { suggestedSavedMeals } from "@/server/saved-meals";
 import { localDate, remaining, sumMacros } from "@/lib/targets/targets";
+import {
+  addDays,
+  dayLabel,
+  isLoggableDate,
+  MAX_DAYS_BACK,
+} from "@/lib/meals/days";
 import { LogMeal } from "./log/log-meal";
+import { EditMealButton, MealEditProvider } from "./log/meal-edit";
 import { deleteMealLog } from "./meals/actions";
 
 type MealRow = {
@@ -23,14 +31,22 @@ type MealRow = {
   items: unknown;
   calories: number;
   protein_g: number;
+  local_date: string;
+  source: string;
 };
 
 // The log box, today's remaining targets and today's meals. Reads cookies, so render it inside
 // <Suspense>.
+export type HomeSearchParams = Promise<{
+  strava?: string | string[];
+  /** A past day to show (YYYY-MM-DD), up to MAX_DAYS_BACK days ago. */
+  day?: string | string[];
+}>;
+
 export async function Today({
   searchParams,
 }: {
-  searchParams: Promise<{ strava?: string | string[] }>;
+  searchParams: HomeSearchParams;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -48,6 +64,9 @@ export async function Today({
   if (!profile) return <TodaySkeleton />;
 
   const today = localDate(new Date(), profile.timezone);
+  const params = await searchParams;
+  const date = isLoggableDate(params.day, today) ? params.day : today;
+  const isToday = date === today;
   const weight = await weightSummary(
     user.id,
     today,
@@ -60,18 +79,19 @@ export async function Today({
     strava,
     { data: pilates },
     { data: manualRuns },
-    params,
   ] = await Promise.all([
     supabase
       .from("meal_logs")
-      .select("id, logged_at, input_text, items, calories, protein_g")
+      .select(
+        "id, logged_at, input_text, items, calories, protein_g, local_date, source",
+      )
       .eq("user_id", user.id)
-      .eq("local_date", today)
+      .eq("local_date", date)
       .order("logged_at", { ascending: true }),
     suggestedSavedMeals(user.id, profile.timezone),
     targetsForDate(
       user.id,
-      today,
+      date,
       {
         ...profile,
         units: profile.units === "metric" ? "metric" : "imperial",
@@ -87,7 +107,7 @@ export async function Today({
       .from("workouts")
       .select("id")
       .eq("user_id", user.id)
-      .eq("local_date", today)
+      .eq("local_date", date)
       .eq("type", "pilates")
       .eq("source", "manual")
       .limit(1),
@@ -95,24 +115,27 @@ export async function Today({
       .from("workouts")
       .select("id, distance_m")
       .eq("user_id", user.id)
-      .eq("local_date", today)
+      .eq("local_date", date)
       .eq("type", "run")
       .eq("source", "manual")
       .order("started_at", { ascending: true }),
-    searchParams,
   ]);
 
   const rows = meals ?? [];
   const eaten = sumMacros(rows);
 
   return (
-    <>
+    <MealEditProvider>
       {profile.is_demo ? (
         <p className="-mt-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
           Demo account. All meals, runs and weigh-ins are made up.
         </p>
       ) : null}
+      <DayNav date={date} today={today} />
       <LogMeal
+        key={date}
+        date={date}
+        today={today}
         timeZone={profile.timezone}
         userId={user.id}
         recent={recent.map((m) => ({
@@ -127,7 +150,7 @@ export async function Today({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Today</CardTitle>
+          <CardTitle className="text-base">{dayLabel(date, today)}</CardTitle>
           <p className="text-sm text-muted-foreground">{targets.reason}</p>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4">
@@ -157,7 +180,7 @@ export async function Today({
         </CardContent>
       </Card>
 
-      <MealList meals={rows} timeZone={profile.timezone} />
+      <MealList meals={rows} timeZone={profile.timezone} isToday={isToday} />
 
       <TrainingCard
         stravaAvailable={stravaConfigured() && !profile.is_demo}
@@ -169,6 +192,8 @@ export async function Today({
           distance_m: Number(r.distance_m ?? 0),
         }))}
         distanceUnit={profile.units === "metric" ? "km" : "mi"}
+        date={date}
+        isToday={isToday}
         result={typeof params.strava === "string" ? params.strava : null}
       />
 
@@ -179,7 +204,49 @@ export async function Today({
           profile.timezone,
         )}
       />
-    </>
+    </MealEditProvider>
+  );
+}
+
+/** ‹ Yesterday › — moves between today and the last week. */
+function DayNav({ date, today }: { date: string; today: string }) {
+  const earliest = addDays(today, -MAX_DAYS_BACK);
+  const href = (d: string) => (d === today ? "/" : `/?day=${d}`);
+  const arrow =
+    "flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent";
+  return (
+    <nav aria-label="Day" className="-my-2 flex items-center justify-between">
+      {date > earliest ? (
+        <Link
+          href={href(addDays(date, -1))}
+          className={arrow}
+          aria-label="Previous day"
+        >
+          <ChevronLeft className="size-5" />
+        </Link>
+      ) : (
+        <span className="size-11" />
+      )}
+      <div className="flex flex-col items-center">
+        <p className="text-sm font-medium">{dayLabel(date, today)}</p>
+        {date !== today ? (
+          <Link href="/" className="text-xs text-muted-foreground underline">
+            Back to today
+          </Link>
+        ) : null}
+      </div>
+      {date < today ? (
+        <Link
+          href={href(addDays(date, 1))}
+          className={arrow}
+          aria-label="Next day"
+        >
+          <ChevronRight className="size-5" />
+        </Link>
+      ) : (
+        <span className="size-11" />
+      )}
+    </nav>
   );
 }
 
@@ -211,11 +278,19 @@ function RemainingStat({
   );
 }
 
-function MealList({ meals, timeZone }: { meals: MealRow[]; timeZone: string }) {
+function MealList({
+  meals,
+  timeZone,
+  isToday,
+}: {
+  meals: MealRow[];
+  timeZone: string;
+  isToday: boolean;
+}) {
   if (meals.length === 0) {
     return (
       <p className="text-center text-sm text-muted-foreground">
-        Nothing logged yet today.
+        {isToday ? "Nothing logged yet today." : "Nothing logged this day."}
       </p>
     );
   }
@@ -227,23 +302,32 @@ function MealList({ meals, timeZone }: { meals: MealRow[]; timeZone: string }) {
   });
 
   return (
-    <section aria-label="Today's meals">
+    <section aria-label="Meals">
       <ul className="divide-y rounded-xl border">
         {meals.map((meal) => {
           const name = mealName(meal);
           return (
-            <li
-              key={meal.id}
-              className="flex items-center gap-3 py-3 pr-1 pl-4"
-            >
-              <div className="min-w-0 flex-1">
+            <li key={meal.id} className="flex items-center gap-3 pr-1">
+              <EditMealButton
+                label={`Edit ${name}`}
+                meal={{
+                  id: meal.id,
+                  inputText: meal.input_text,
+                  items: meal.items,
+                  localDate: meal.local_date,
+                  source:
+                    meal.source === "ai" || meal.source === "cache"
+                      ? meal.source
+                      : "manual",
+                }}
+              >
                 <p className="truncate text-sm font-medium">{name}</p>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {time.format(new Date(meal.logged_at))} ·{" "}
                   {Math.round(Number(meal.calories))} kcal ·{" "}
                   {round1(Number(meal.protein_g))}g protein
                 </p>
-              </div>
+              </EditMealButton>
               <form action={deleteMealLog.bind(null, meal.id)}>
                 <Button
                   type="submit"

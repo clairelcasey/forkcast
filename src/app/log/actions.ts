@@ -9,11 +9,13 @@ import {
   mealLocalDate,
   mealTotals,
 } from "@/lib/meals/meal-math";
+import { atSameTimeOn, isLoggableDate } from "@/lib/meals/days";
 import { mealEdit } from "@/lib/meals/edits";
 import { mealItemsSchema, type MealItem } from "@/lib/meals/item-schema";
 import { applyModifiers } from "@/lib/meals/modifiers";
 import { mealMatchKey } from "@/lib/meals/normalize";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { localDate } from "@/lib/targets/targets";
 import { countParsesSince, logAiCalls } from "@/server/ai-calls";
 import { DEMO_DAILY_PARSE_LIMIT, isDemoUser } from "@/server/demo";
 import { rememberFoods, type FoodEntry } from "@/server/nutrition";
@@ -206,6 +208,8 @@ const saveSchema = z.object({
   /** Modifiers applied to a saved meal for this log ("no rice"). */
   modifiers: z.array(z.string().max(80)).max(10).optional(),
   day: z.enum(["today", "yesterday"]),
+  /** The local date to log it under (YYYY-MM-DD); overrides `day`. */
+  date: z.iso.date().optional(),
   /** When the meal was typed, for logs queued offline. Defaults to now. */
   loggedAt: z.iso.datetime({ offset: true }).optional(),
   items: mealItemsSchema,
@@ -245,13 +249,25 @@ export async function saveMealLog(
   if (!profile) return { error: "Couldn't load your settings. Try again." };
 
   const now = new Date();
-  const loggedAt = meal.loggedAt ? new Date(meal.loggedAt) : now;
+  const typedAt = meal.loggedAt ? new Date(meal.loggedAt) : now;
   if (
-    loggedAt.getTime() > now.getTime() + MAX_CLOCK_SKEW_MS ||
-    loggedAt.getTime() < now.getTime() - MAX_QUEUE_AGE_MS
+    typedAt.getTime() > now.getTime() + MAX_CLOCK_SKEW_MS ||
+    typedAt.getTime() < now.getTime() - MAX_QUEUE_AGE_MS
   ) {
     return { error: "This one is too old to save. Log it again." };
   }
+  // An earlier day chosen on the card: that date, at the time it was typed.
+  if (
+    meal.date &&
+    !isLoggableDate(meal.date, localDate(now, profile.timezone))
+  ) {
+    return { error: "Pick a day in the last week." };
+  }
+  const localDay =
+    meal.date ?? mealLocalDate(typedAt, profile.timezone, meal.day);
+  const loggedAt = meal.date
+    ? atSameTimeOn(typedAt, meal.date, profile.timezone)
+    : typedAt;
 
   // Nicknames are unique among active saved meals; check before saving.
   const nickname =
@@ -277,7 +293,7 @@ export async function saveMealLog(
       client_id: meal.clientId,
       logged_at: loggedAt.toISOString(),
       timezone: profile.timezone,
-      local_date: mealLocalDate(loggedAt, profile.timezone, meal.day),
+      local_date: localDay,
       input_text: meal.inputText || null,
       items: meal.items,
       calories: totals.calories,
@@ -345,4 +361,78 @@ export async function saveMealLog(
 
   refresh();
   return { id: inserted.id };
+}
+
+const updateSchema = z.object({
+  id: z.uuid(),
+  /** The local date the meal belongs to (YYYY-MM-DD). */
+  date: z.iso.date(),
+  items: mealItemsSchema,
+  /** The card was switched to typed-in numbers. */
+  manual: z.boolean().default(false),
+});
+
+export type UpdateMealInput = z.input<typeof updateSchema>;
+
+/**
+ * Saves changes to a logged meal (items, amounts, day). Only this log
+ * changes: its saved meal stays as it was, and the edit-tracking columns keep
+ * describing the card before its first save.
+ */
+export async function updateMealLog(
+  input: UpdateMealInput,
+): Promise<{ error?: string }> {
+  const parsed = updateSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the items and numbers." };
+  const edit = parsed.data;
+
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+
+  // As the user under RLS: only their own logs are found or changed.
+  const supabase = await createClient();
+  const [{ data: profile }, { data: log }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("timezone")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("meal_logs")
+      .select("id, logged_at, local_date, source")
+      .eq("id", edit.id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
+  if (!profile) return { error: "Couldn't load your settings. Try again." };
+  if (!log) return { error: "That meal is gone. Refresh and try again." };
+
+  const today = localDate(new Date(), profile.timezone);
+  if (edit.date !== log.local_date && !isLoggableDate(edit.date, today)) {
+    return { error: "Pick a day in the last week." };
+  }
+
+  const source = edit.manual ? "manual" : log.source;
+  const totals = mealTotals(edit.items);
+  const { error } = await supabase
+    .from("meal_logs")
+    .update({
+      items: edit.items,
+      calories: totals.calories,
+      protein_g: totals.protein_g,
+      source,
+      confidence: source === "manual" ? null : mealConfidence(edit.items),
+      local_date: edit.date,
+      logged_at: atSameTimeOn(
+        new Date(log.logged_at),
+        edit.date,
+        profile.timezone,
+      ).toISOString(),
+    })
+    .eq("id", edit.id)
+    .eq("user_id", user.id);
+  if (error) return { error: "Couldn't save. Try again." };
+
+  refresh();
+  return {};
 }

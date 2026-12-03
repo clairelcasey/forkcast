@@ -24,6 +24,8 @@ export type QueueEntry = {
   /** When it was typed; saved as logged_at. */
   queuedAt: string;
   day: DayChoice;
+  /** An earlier day picked on the card (YYYY-MM-DD); overrides `day`. */
+  date?: string;
   source: "ai" | "manual" | "cache";
   /** The saved meal this log came from. */
   savedMealId?: string;

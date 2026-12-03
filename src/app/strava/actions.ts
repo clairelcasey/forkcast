@@ -8,6 +8,7 @@ import {
   parseDistance,
   runCaloriesEstimate,
 } from "@/lib/targets/manual-run";
+import { isLoggableDate } from "@/lib/meals/days";
 import { localDate } from "@/lib/targets/targets";
 import { disconnectStrava, syncStrava, type SyncResult } from "@/server/strava";
 
@@ -26,25 +27,27 @@ export async function disconnectStravaAction() {
   refresh();
 }
 
-async function today(userId: string) {
+/** The day a workout button acts on: `date` if it's in the last week, else today. */
+async function today(userId: string, date?: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
     .select("timezone, units")
     .eq("user_id", userId)
     .maybeSingle();
+  const now = localDate(new Date(), data?.timezone ?? "UTC");
   return {
     supabase,
-    date: localDate(new Date(), data?.timezone ?? "UTC"),
+    date: isLoggableDate(date, now) ? date : now,
     unit: distanceUnit(data?.units === "metric" ? "metric" : "imperial"),
   };
 }
 
 /** "I did Pilates": a manual workout for today (once per day). */
-export async function logPilatesToday() {
+export async function logPilatesToday(day?: string) {
   const user = await getCurrentUser();
   if (!user) return;
-  const { supabase, date } = await today(user.id);
+  const { supabase, date } = await today(user.id, day);
   const { data: existing } = await supabase
     .from("workouts")
     .select("id")
@@ -65,10 +68,10 @@ export async function logPilatesToday() {
   refresh();
 }
 
-export async function removePilatesToday() {
+export async function removePilatesToday(day?: string) {
   const user = await getCurrentUser();
   if (!user) return;
-  const { supabase, date } = await today(user.id);
+  const { supabase, date } = await today(user.id, day);
   await supabase
     .from("workouts")
     .delete()
@@ -82,12 +85,13 @@ export async function removePilatesToday() {
 /** "I ran": a manual run for today, in the user's unit (miles or km). */
 export async function logRunToday(
   distance: string,
+  day?: string,
 ): Promise<{ error?: string }> {
   const parsed = z.string().max(20).safeParse(distance);
   if (!parsed.success) return { error: "Enter the distance." };
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in again." };
-  const { supabase, date, unit } = await today(user.id);
+  const { supabase, date, unit } = await today(user.id, day);
   const meters = parseDistance(parsed.data, unit);
   if (meters === null) {
     return {

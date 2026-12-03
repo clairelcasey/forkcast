@@ -31,6 +31,8 @@ export function TrainingCard({
   pilatesToday,
   runsToday,
   distanceUnit,
+  date,
+  isToday,
   result,
 }: {
   stravaAvailable: boolean;
@@ -40,6 +42,9 @@ export function TrainingCard({
   /** Runs entered by hand today. */
   runsToday: { id: string; distance_m: number }[];
   distanceUnit: DistanceUnit;
+  /** The day shown (YYYY-MM-DD); the buttons add to it. */
+  date: string;
+  isToday: boolean;
   /** ?strava=… after the Strava redirect. */
   result: string | null;
 }) {
@@ -56,7 +61,7 @@ export function TrainingCard({
   function saveRun(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
-      const result = await logRunToday(distance);
+      const result = await logRunToday(distance, date);
       if (result.error) {
         setRunError(result.error);
       } else {
@@ -189,13 +194,13 @@ export function TrainingCard({
 
         {pilatesToday ? (
           <p className="flex items-center justify-between text-sm">
-            <span>Pilates logged today.</span>
+            <span>{isToday ? "Pilates logged today." : "Pilates logged."}</span>
             <Button
               type="button"
               variant="link"
               className="h-auto p-0"
               disabled={pending}
-              onClick={() => startTransition(() => removePilatesToday())}
+              onClick={() => startTransition(() => removePilatesToday(date))}
             >
               Remove
             </Button>
@@ -205,7 +210,7 @@ export function TrainingCard({
             type="button"
             variant="outline"
             disabled={pending}
-            onClick={() => startTransition(() => logPilatesToday())}
+            onClick={() => startTransition(() => logPilatesToday(date))}
           >
             I did Pilates
           </Button>
