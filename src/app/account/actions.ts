@@ -1,0 +1,49 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { isDemoUser } from "@/server/demo";
+import { disconnectStrava } from "@/server/strava";
+
+export type DeleteState = { error?: string };
+
+// What the user types to confirm. ("use server" files export only async
+// functions, so the form keeps its own copy.)
+const DELETE_CONFIRMATION = "delete";
+
+/**
+ * Deletes the signed-in user's account and all their data: revokes Strava
+ * access, then removes the auth user, which cascades to every table. Runs as
+ * the user (delete_my_account only ever deletes auth.uid()); no service role.
+ */
+export async function deleteAccount(
+  _prev: DeleteState,
+  formData: FormData,
+): Promise<DeleteState> {
+  const confirmation = String(formData.get("confirm") ?? "")
+    .trim()
+    .toLowerCase();
+  if (confirmation !== DELETE_CONFIRMATION) {
+    return { error: `Type "${DELETE_CONFIRMATION}" to confirm.` };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to delete your account." };
+  if (await isDemoUser(user.id)) {
+    return { error: "The demo account can't be deleted." };
+  }
+
+  // Revoke on Strava's side too (best effort; removes our copy either way).
+  await disconnectStrava(user.id);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) {
+    console.error("delete_my_account failed", error.code);
+    return { error: "Couldn't delete the account. Try again." };
+  }
+
+  // The session's user is gone; clear the cookies.
+  await supabase.auth.signOut().catch(() => {});
+  redirect("/login?deleted=1");
+}
