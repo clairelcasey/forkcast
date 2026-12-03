@@ -53,39 +53,54 @@ export async function Today({
     today,
     Number(profile.max_loss_lb_per_week),
   );
-  const [{ data: meals }, recent, targets, strava, { data: pilates }, params] =
-    await Promise.all([
-      supabase
-        .from("meal_logs")
-        .select("id, logged_at, input_text, items, calories, protein_g")
-        .eq("user_id", user.id)
-        .eq("local_date", today)
-        .order("logged_at", { ascending: true }),
-      suggestedSavedMeals(user.id, profile.timezone),
-      targetsForDate(
-        user.id,
-        today,
-        {
-          ...profile,
-          units: profile.units === "metric" ? "metric" : "imperial",
-          long_run_distance_m: Number(profile.long_run_distance_m),
-        },
-        {
-          estimatedBaseline: weight.maintenance,
-          lossCorrection: weight.lossCorrection,
-        },
-      ),
-      stravaStatus(user.id),
-      supabase
-        .from("workouts")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("local_date", today)
-        .eq("type", "pilates")
-        .eq("source", "manual")
-        .limit(1),
-      searchParams,
-    ]);
+  const [
+    { data: meals },
+    recent,
+    targets,
+    strava,
+    { data: pilates },
+    { data: manualRuns },
+    params,
+  ] = await Promise.all([
+    supabase
+      .from("meal_logs")
+      .select("id, logged_at, input_text, items, calories, protein_g")
+      .eq("user_id", user.id)
+      .eq("local_date", today)
+      .order("logged_at", { ascending: true }),
+    suggestedSavedMeals(user.id, profile.timezone),
+    targetsForDate(
+      user.id,
+      today,
+      {
+        ...profile,
+        units: profile.units === "metric" ? "metric" : "imperial",
+        long_run_distance_m: Number(profile.long_run_distance_m),
+      },
+      {
+        estimatedBaseline: weight.maintenance,
+        lossCorrection: weight.lossCorrection,
+      },
+    ),
+    stravaStatus(user.id),
+    supabase
+      .from("workouts")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("local_date", today)
+      .eq("type", "pilates")
+      .eq("source", "manual")
+      .limit(1),
+    supabase
+      .from("workouts")
+      .select("id, distance_m")
+      .eq("user_id", user.id)
+      .eq("local_date", today)
+      .eq("type", "run")
+      .eq("source", "manual")
+      .order("started_at", { ascending: true }),
+    searchParams,
+  ]);
 
   const rows = meals ?? [];
   const eaten = sumMacros(rows);
@@ -144,6 +159,11 @@ export async function Today({
         connected={strava.connected}
         lastSyncedAt={strava.lastSyncedAt}
         pilatesToday={(pilates ?? []).length > 0}
+        runsToday={(manualRuns ?? []).map((r) => ({
+          id: r.id,
+          distance_m: Number(r.distance_m ?? 0),
+        }))}
+        distanceUnit={profile.units === "metric" ? "km" : "mi"}
         result={typeof params.strava === "string" ? params.strava : null}
       />
 

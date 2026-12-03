@@ -1,7 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import {
+  distanceUnit,
+  parseDistance,
+  runCaloriesEstimate,
+} from "@/lib/targets/manual-run";
 import { localDate } from "@/lib/targets/targets";
 import { disconnectStrava, syncStrava, type SyncResult } from "@/server/strava";
 
@@ -24,10 +30,14 @@ async function today(userId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("timezone")
+    .select("timezone, units")
     .eq("user_id", userId)
     .maybeSingle();
-  return { supabase, date: localDate(new Date(), data?.timezone ?? "UTC") };
+  return {
+    supabase,
+    date: localDate(new Date(), data?.timezone ?? "UTC"),
+    unit: distanceUnit(data?.units === "metric" ? "metric" : "imperial"),
+  };
 }
 
 /** "I did Pilates": a manual workout for today (once per day). */
@@ -65,6 +75,63 @@ export async function removePilatesToday() {
     .eq("user_id", user.id)
     .eq("local_date", date)
     .eq("type", "pilates")
+    .eq("source", "manual");
+  refresh();
+}
+
+/** "I ran": a manual run for today, in the user's unit (miles or km). */
+export async function logRunToday(
+  distance: string,
+): Promise<{ error?: string }> {
+  const parsed = z.string().max(20).safeParse(distance);
+  if (!parsed.success) return { error: "Enter the distance." };
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again." };
+  const { supabase, date, unit } = await today(user.id);
+  const meters = parseDistance(parsed.data, unit);
+  if (meters === null) {
+    return {
+      error: `Enter the distance in ${unit === "mi" ? "miles" : "km"}.`,
+    };
+  }
+  // Calorie estimate from the latest weigh-in, when there is one.
+  const { data: weighIn } = await supabase
+    .from("weigh_ins")
+    .select("weight_kg")
+    .eq("user_id", user.id)
+    .order("measured_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await supabase.from("workouts").insert({
+    user_id: user.id,
+    type: "run",
+    started_at: new Date().toISOString(),
+    local_date: date,
+    distance_m: meters,
+    calories_estimate: runCaloriesEstimate(
+      meters,
+      weighIn ? Number(weighIn.weight_kg) : null,
+    ),
+    source: "manual",
+  });
+  if (error) return { error: "Couldn't save. Try again." };
+  refresh();
+  return {};
+}
+
+/** Removes one of today's manual runs. */
+export async function removeManualRun(id: string) {
+  const parsed = z.uuid().safeParse(id);
+  if (!parsed.success) return;
+  const user = await getCurrentUser();
+  if (!user) return;
+  const supabase = await createClient();
+  await supabase
+    .from("workouts")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("id", parsed.data)
+    .eq("type", "run")
     .eq("source", "manual");
   refresh();
 }

@@ -3,9 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { formatRunDistance, type DistanceUnit } from "@/lib/targets/manual-run";
 import {
   disconnectStravaAction,
   logPilatesToday,
+  logRunToday,
+  removeManualRun,
   removePilatesToday,
   syncStravaNow,
 } from "./actions";
@@ -25,12 +29,17 @@ export function TrainingCard({
   connected,
   lastSyncedAt,
   pilatesToday,
+  runsToday,
+  distanceUnit,
   result,
 }: {
   stravaAvailable: boolean;
   connected: boolean;
   lastSyncedAt: string | null;
   pilatesToday: boolean;
+  /** Runs entered by hand today. */
+  runsToday: { id: string; distance_m: number }[];
+  distanceUnit: DistanceUnit;
   /** ?strava=… after the Strava redirect. */
   result: string | null;
 }) {
@@ -39,6 +48,24 @@ export function TrainingCard({
   );
   const [reconnect, setReconnect] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [runOpen, setRunOpen] = useState(false);
+  const [distance, setDistance] = useState("");
+  const [runError, setRunError] = useState<string | null>(null);
+  const unitLabel = distanceUnit === "mi" ? "Miles" : "Kilometers";
+
+  function saveRun(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const result = await logRunToday(distance);
+      if (result.error) {
+        setRunError(result.error);
+      } else {
+        setRunError(null);
+        setDistance("");
+        setRunOpen(false);
+      }
+    });
+  }
 
   // The note after the Strava redirect shows once; tidy the URL.
   useEffect(() => {
@@ -96,6 +123,69 @@ export function TrainingCard({
             {pending ? "Syncing…" : "Sync now"}
           </Button>
         ) : null}
+
+        {runsToday.map((run) => (
+          <p key={run.id} className="flex items-center justify-between text-sm">
+            <span>Run · {formatRunDistance(run.distance_m, distanceUnit)}</span>
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0"
+              disabled={pending}
+              onClick={() => startTransition(() => removeManualRun(run.id))}
+            >
+              Remove
+            </Button>
+          </p>
+        ))}
+        {runOpen ? (
+          <form onSubmit={saveRun} className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <Input
+                autoFocus
+                inputMode="decimal"
+                enterKeyHint="done"
+                aria-label={unitLabel}
+                placeholder={unitLabel}
+                value={distance}
+                onChange={(e) => setDistance(e.target.value)}
+                className="h-11 flex-1"
+              />
+              <Button
+                type="submit"
+                size="lg"
+                disabled={pending || !distance.trim()}
+              >
+                Save
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                onClick={() => {
+                  setRunOpen(false);
+                  setRunError(null);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+            {runError ? (
+              <p role="alert" className="text-sm text-muted-foreground">
+                {runError}
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => setRunOpen(true)}
+          >
+            {runsToday.length ? "I ran again" : "I ran"}
+          </Button>
+        )}
 
         {pilatesToday ? (
           <p className="flex items-center justify-between text-sm">
