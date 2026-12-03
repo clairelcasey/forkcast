@@ -8,6 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getRecipe, viewOf } from "@/server/recipes";
 import { ServingsForm } from "../servings-form";
+import { TrimSection } from "../trim-section";
+import { contributors, lighterOptions } from "@/lib/recipes/levers";
 
 export const metadata: Metadata = { title: "Recipe" };
 
@@ -98,6 +100,12 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         </CardContent>
       </Card>
+
+      <TrimSection
+        recipeId={recipe.id}
+        contributors={contributors(recipe.ingredients, recipe.servings)}
+        options={lighterOptions(recipe.ingredients, recipe.servings)}
+      />
 
       <section aria-labelledby="ingredients" className="flex flex-col gap-2">
         <h2 id="ingredients" className="font-medium">
