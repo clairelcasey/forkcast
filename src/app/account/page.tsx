@@ -50,6 +50,12 @@ async function AccountDetails() {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <Link
+            href="/review"
+            className="flex h-11 items-center justify-between rounded-md border px-4 text-sm hover:bg-accent"
+          >
+            Weekly review <span aria-hidden>›</span>
+          </Link>
+          <Link
             href="/stats"
             className="flex h-11 items-center justify-between rounded-md border px-4 text-sm hover:bg-accent"
           >
