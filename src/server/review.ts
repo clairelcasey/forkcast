@@ -103,7 +103,7 @@ export async function lastWeekReview(
       local_date: l.local_date,
       calories: Number(l.calories),
       protein_g: Number(l.protein_g),
-      source: l.source as "ai" | "cache" | "manual",
+      source: l.source as "ai" | "cache" | "manual" | "label",
     })),
     targets,
     weightPerWeek: trend

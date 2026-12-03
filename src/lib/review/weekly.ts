@@ -38,7 +38,7 @@ export type ReviewLog = {
   local_date: string;
   calories: number;
   protein_g: number;
-  source: "ai" | "cache" | "manual";
+  source: "ai" | "cache" | "manual" | "label";
 };
 
 export type ReviewTargets = { protein_g: number; calories: number | null };

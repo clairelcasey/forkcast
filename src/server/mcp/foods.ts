@@ -6,9 +6,11 @@ import {
   usdaIdOf,
   type LogItemInput,
 } from "@/lib/connector/log-meal";
+import { labelItems, type LabelItemInput } from "@/lib/connector/label";
 import type { TodayView } from "@/lib/connector/today";
+import type { MealItem } from "@/lib/meals/item-schema";
 import { atSameTimeOn, isLoggableDate, MAX_DAYS_BACK } from "@/lib/meals/days";
-import { mealTotals } from "@/lib/meals/meal-math";
+import { itemMacros, mealTotals } from "@/lib/meals/meal-math";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import {
@@ -66,16 +68,8 @@ export async function searchFoodsTool(
   return { data: { query, results }, text };
 }
 
-/**
- * Saves a meal from Claude's picks. Each entry is looked up again in USDA and
- * every number is computed here (rule 5). Becomes a saved meal like any
- * logged meal, so typing it in the app later is instant.
- */
-export async function logMealTool(
-  db: DbClient,
-  userId: string,
-  input: { description: string; items: LogItemInput[]; day?: string },
-): Promise<ToolAnswer> {
+/** The day to log on: today, or one of the last MAX_DAYS_BACK days. */
+async function resolveDay(db: DbClient, userId: string, day?: string) {
   const { data: profile } = await db
     .from("profiles")
     .select("timezone")
@@ -83,17 +77,124 @@ export async function logMealTool(
     .maybeSingle();
   if (!profile)
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
-
   const now = new Date();
   const today = localDate(now, profile.timezone);
-  if (input.day !== undefined && !isLoggableDate(input.day, today)) {
+  if (day !== undefined && !isLoggableDate(day, today)) {
     throw new ToolError(
       `Pick a day from the last ${MAX_DAYS_BACK} days (YYYY-MM-DD). Today is ${today}.`,
       "bad_day",
     );
   }
-  const date = input.day ?? today;
+  const date = day ?? today;
+  return {
+    date,
+    today,
+    timezone: profile.timezone,
+    loggedAt: atSameTimeOn(now, date, profile.timezone),
+  };
+}
 
+/**
+ * Saves checked items as a meal from the connector, records it as a saved
+ * meal (so typing it in the app later is instant) and returns what was saved
+ * with the day's totals.
+ */
+async function saveConnectorMeal(
+  db: DbClient,
+  userId: string,
+  meal: {
+    description: string;
+    items: MealItem[];
+    source: "ai" | "label";
+    day: Awaited<ReturnType<typeof resolveDay>>;
+  },
+): Promise<ToolAnswer> {
+  const { date, today } = meal.day;
+  const totals = mealTotals(meal.items);
+  const description = meal.description.trim();
+  const { data: inserted, error } = await db
+    .from("meal_logs")
+    .insert({
+      user_id: userId,
+      logged_at: meal.day.loggedAt.toISOString(),
+      timezone: meal.day.timezone,
+      local_date: date,
+      input_text: description,
+      items: meal.items,
+      calories: totals.calories,
+      protein_g: totals.protein_g,
+      source: meal.source,
+      via: "connector",
+    })
+    .select("id")
+    .single();
+  if (error || !inserted) throw new Error(`meal_logs insert: ${error?.code}`);
+
+  const savedMealId = await recordSavedMeal({
+    text: description,
+    items: meal.items,
+    ...totals,
+  });
+  if (savedMealId) {
+    await db
+      .from("meal_logs")
+      .update({ saved_meal_id: savedMealId })
+      .eq("id", inserted.id);
+  }
+
+  const dayAnswer = await getToday(db, userId, date);
+  const items = meal.items.map((i) => {
+    const m = itemMacros(i);
+    return {
+      name: i.name,
+      quantity: i.portion === 1 ? i.quantity : `${i.portion} × ${i.quantity}`,
+      calories: m.calories,
+      protein_g: m.protein_g,
+      from: i.label
+        ? i.label.kind === "package"
+          ? "package label"
+          : "published nutrition"
+        : i.food
+          ? `USDA: ${displayName(i.food)}`
+          : null,
+    };
+  });
+  const lines = [
+    `Saved "${description}" to ${date === today ? "today" : date}: ${totals.calories} kcal, ${totals.protein_g} g protein.`,
+    ...items.map(
+      (i) =>
+        `- ${i.name}, ${i.quantity}: ${i.calories} kcal, ${i.protein_g} g protein${i.from ? ` (${i.from})` : ""}`,
+    ),
+    "",
+    dayAnswer.text,
+  ];
+  return {
+    data: {
+      saved: {
+        id: inserted.id,
+        date,
+        description,
+        source: meal.source,
+        calories: totals.calories,
+        protein_g: totals.protein_g,
+        items,
+      },
+      day: dayAnswer.data as TodayView,
+    },
+    text: lines.join("\n"),
+  };
+}
+
+/**
+ * Saves a meal from Claude's picks. Each entry is looked up again in USDA and
+ * every number is computed here (rule 5).
+ */
+export async function logMealTool(
+  db: DbClient,
+  userId: string,
+  input: { description: string; items: LogItemInput[]; day?: string },
+): Promise<ToolAnswer> {
+  const day = await resolveDay(db, userId, input.day);
   const ids = input.items.map((i) => usdaIdOf(i.food_id)).filter(Boolean);
   const foods: FoodDetail[] = await getFoods(ids as string[]).catch(
     nutritionDown,
@@ -105,74 +206,39 @@ export async function logMealTool(
       "bad_items",
     );
   }
-
-  const totals = mealTotals(built.items);
-  const description = input.description.trim();
-  const { data: inserted, error } = await db
-    .from("meal_logs")
-    .insert({
-      user_id: userId,
-      logged_at: atSameTimeOn(now, date, profile.timezone).toISOString(),
-      timezone: profile.timezone,
-      local_date: date,
-      input_text: description,
-      items: built.items,
-      calories: totals.calories,
-      protein_g: totals.protein_g,
-      source: "ai",
-      via: "connector",
-    })
-    .select("id")
-    .single();
-  if (error || !inserted) throw new Error(`meal_logs insert: ${error?.code}`);
-
-  // Like the app: every logged meal becomes (or re-uses) a saved meal.
-  const savedMealId = await recordSavedMeal({
-    text: description,
+  const answer = await saveConnectorMeal(db, userId, {
+    description: input.description,
     items: built.items,
-    ...totals,
+    source: "ai",
+    day,
   });
-  if (savedMealId) {
-    await db
-      .from("meal_logs")
-      .update({ saved_meal_id: savedMealId })
-      .eq("id", inserted.id);
-  }
   const remembered = await rememberFoods(userId, foods);
   if (remembered.error)
     console.error("foods upsert failed", remembered.error.code);
+  return answer;
+}
 
-  const day = await getToday(db, userId, date);
-  const dayView = day.data as TodayView;
-  const lines = [
-    `Saved "${description}" to ${date === today ? "today" : date}: ${totals.calories} kcal, ${totals.protein_g} g protein.`,
-    ...built.items.map(
-      (i) =>
-        `- ${i.name}, ${i.quantity}: ${Math.round(i.calories)} kcal, ${i.protein_g} g protein (${displayName(i.food!)})`,
-    ),
-    "",
-    day.text,
-  ];
-  return {
-    data: {
-      saved: {
-        id: inserted.id,
-        date,
-        description,
-        calories: totals.calories,
-        protein_g: totals.protein_g,
-        items: built.items.map((i) => ({
-          name: i.name,
-          quantity: i.quantity,
-          amount: i.amount,
-          unit: i.food?.basis.unit,
-          calories: i.calories,
-          protein_g: i.protein_g,
-          usda_entry: i.food ? displayName(i.food) : null,
-        })),
-      },
-      day: dayView,
-    },
-    text: lines.join("\n"),
-  };
+/**
+ * Saves numbers copied from a nutrition label or a chain's published page,
+ * after checking they add up (src/lib/connector/label.ts).
+ */
+export async function logLabelTool(
+  db: DbClient,
+  userId: string,
+  input: { description: string; items: LabelItemInput[]; day?: string },
+): Promise<ToolAnswer> {
+  const day = await resolveDay(db, userId, input.day);
+  const built = labelItems(input.items);
+  if (!built.ok) {
+    throw new ToolError(
+      `Nothing was saved. ${built.problems.join(" ")}`,
+      "label_mismatch",
+    );
+  }
+  return saveConnectorMeal(db, userId, {
+    description: input.description,
+    items: built.items,
+    source: "label",
+    day,
+  });
 }

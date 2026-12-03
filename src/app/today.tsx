@@ -342,6 +342,7 @@ function MealList({
                   {Math.round(Number(meal.calories))} kcal ·{" "}
                   {round1(Number(meal.protein_g))}g protein
                   {meal.via === "connector" ? " · from Claude" : null}
+                  {meal.source === "label" ? " · label numbers" : null}
                 </p>
               </EditMealButton>
               <form action={deleteMealLog.bind(null, meal.id)}>
