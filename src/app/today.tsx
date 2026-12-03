@@ -6,6 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { targetsForDate } from "@/server/day-targets";
+import { lastWeekReview } from "@/server/review";
+import { isMonday } from "@/lib/review/weekly";
+import { WeeklyReviewCard } from "./review/weekly-review-card";
 import { weightSummary } from "@/server/weight";
 import { stravaStatus } from "@/server/strava";
 import { stravaConfigured } from "@/server/strava/client";
@@ -72,7 +75,20 @@ export async function Today({
     today,
     Number(profile.max_loss_lb_per_week),
   );
+  const targetProfile = {
+    ...profile,
+    units:
+      profile.units === "metric" ? ("metric" as const) : ("imperial" as const),
+    long_run_distance_m: Number(profile.long_run_distance_m),
+  };
+  const adjustments = {
+    estimatedBaseline: weight.maintenance,
+    lossCorrection: weight.lossCorrection,
+  };
+  // Mondays: last week's review on the home screen (no notification).
+  const showReview = isToday && isMonday(today);
   const [
+    review,
     { data: meals },
     recent,
     targets,
@@ -80,6 +96,9 @@ export async function Today({
     { data: pilates },
     { data: manualRuns },
   ] = await Promise.all([
+    showReview
+      ? lastWeekReview(user.id, today, targetProfile, adjustments)
+      : null,
     supabase
       .from("meal_logs")
       .select(
@@ -89,19 +108,7 @@ export async function Today({
       .eq("local_date", date)
       .order("logged_at", { ascending: true }),
     suggestedSavedMeals(user.id, profile.timezone),
-    targetsForDate(
-      user.id,
-      date,
-      {
-        ...profile,
-        units: profile.units === "metric" ? "metric" : "imperial",
-        long_run_distance_m: Number(profile.long_run_distance_m),
-      },
-      {
-        estimatedBaseline: weight.maintenance,
-        lossCorrection: weight.lossCorrection,
-      },
-    ),
+    targetsForDate(user.id, date, targetProfile, adjustments),
     stravaStatus(user.id),
     supabase
       .from("workouts")
@@ -147,6 +154,8 @@ export async function Today({
           items: m.items,
         }))}
       />
+
+      {review ? <WeeklyReviewCard review={review} /> : null}
 
       <Card>
         <CardHeader>
