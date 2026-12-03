@@ -6,6 +6,7 @@ import {
   type RecipeIngredientInput,
 } from "@/lib/recipes/recipe";
 import { recipeText, recipeView } from "@/lib/recipes/view";
+import { contributors, leversText, lighterOptions } from "@/lib/recipes/levers";
 import { storedEntry } from "@/lib/connector/log-meal";
 import type { DbClient } from "@/lib/supabase/server";
 import { getFoods, NutritionSearchError } from "@/server/nutrition";
@@ -156,7 +157,23 @@ export async function getRecipeTool(
       "not_found",
     );
   const view = viewOf(recipe);
-  return { data: { ...view }, text: prefix + recipeText(view) };
+  // Where to trim (#57): plain code over the stored per-line numbers.
+  const tops = contributors(recipe.ingredients, recipe.servings);
+  const options = lighterOptions(recipe.ingredients, recipe.servings);
+  const levers = leversText(tops, options);
+  return {
+    data: {
+      ...view,
+      where_to_trim: {
+        biggest_contributors: tops,
+        lighter_options: options.map((o) => ({
+          ...o,
+          name: recipe.ingredients[o.index].name,
+        })),
+      },
+    },
+    text: prefix + recipeText(view) + (levers ? `\n\n${levers}` : ""),
+  };
 }
 
 /** New servings: a new saved-meal version, so old logs keep their numbers. */

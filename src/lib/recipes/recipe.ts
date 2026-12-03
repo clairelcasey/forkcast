@@ -305,6 +305,19 @@ export function buildIngredients(
   return problems.length ? { ok: false, problems } : { ok: true, ingredients };
 }
 
+/**
+ * A matched line with its amount × `factor`, numbers recomputed from the same
+ * entry (or label). The line text is kept; `factor` 0.5 halves it.
+ */
+export function rescaleLine(
+  ing: MatchedIngredient,
+  factor: number,
+): MatchedIngredient {
+  const amount = round1(ing.amount * factor);
+  const per = ing.food ? entryPer(ing.food) : labelPer(ing.label!);
+  return { ...ing, amount, ...linesMacros(per, amount * ing.kept) };
+}
+
 // ---------------------------------------------------------------------------
 // Per-serving saved meal
 

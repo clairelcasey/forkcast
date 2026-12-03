@@ -380,7 +380,7 @@ export function registerTools(server: McpServer) {
     {
       title: "Get a recipe",
       description:
-        "One recipe: link, servings, per-serving numbers, every ingredient line with its numbers for the whole recipe, notes, and the saved_meal_id to log a serving.",
+        'One recipe: link, servings, per-serving numbers, every ingredient line with its numbers for the whole recipe, notes, and the saved_meal_id to log a serving. Also where_to_trim: the lines adding the most calories per serving, and what half or three-quarters of the lower-protein ones would change, computed by Forkcast. Use it for "where can I cut this?"; suggest swaps only through search_foods and preview_recipe, and keep the wording neutral.',
       inputSchema: z.object({ recipe_id: z.uuid() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

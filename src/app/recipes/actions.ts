@@ -2,7 +2,8 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { MAX_SERVINGS } from "@/lib/recipes/recipe";
+import { factorLabel, withLighterLine } from "@/lib/recipes/levers";
+import { MAX_INGREDIENTS, MAX_SERVINGS } from "@/lib/recipes/recipe";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getRecipe, saveRecipe } from "@/server/recipes";
 
@@ -31,6 +32,54 @@ export async function changeServings(
   const saved = await saveRecipe({
     ...recipe,
     servings: parsed.data.servings,
+    nickname: undefined,
+  });
+  if (!saved.ok) return { error: "Couldn't save. Try again." };
+  refresh();
+  return {};
+}
+
+const lighterSchema = z.object({
+  id: z.uuid(),
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_INGREDIENTS - 1),
+  factor: z.union([z.literal(0.5), z.literal(0.75)]),
+});
+
+/**
+ * Saves a lighter version (issue #57): one line's amount × factor, numbers
+ * recomputed from its stored entry. The saved meal gets a new version, so
+ * earlier logs keep their numbers.
+ */
+export async function saveLighterVersion(
+  id: string,
+  index: number,
+  factor: number,
+): Promise<{ error?: string }> {
+  const parsed = lighterSchema.safeParse({ id, index, factor });
+  if (!parsed.success) return { error: "Couldn't save. Try again." };
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+  const recipe = await getRecipe(user.id, parsed.data.id);
+  if (!recipe) return { error: "That recipe isn't there anymore." };
+  const lighter = withLighterLine(
+    recipe.ingredients,
+    parsed.data.index,
+    parsed.data.factor,
+  );
+  if (!lighter) return { error: "Couldn't save. Try again." };
+  const word = factorLabel(parsed.data.factor).toLowerCase(); // "half"
+  const changed = lighter[parsed.data.index];
+  lighter[parsed.data.index] = {
+    ...changed,
+    line: `${changed.line} (${word})`.slice(0, 200),
+  };
+  const saved = await saveRecipe({
+    ...recipe,
+    ingredients: lighter,
     nickname: undefined,
   });
   if (!saved.ok) return { error: "Couldn't save. Try again." };
