@@ -88,7 +88,15 @@ export async function signInDemo(): Promise<LoginState> {
   if (!credentials) return { error: "The demo isn't set up yet." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword(credentials);
+  let { data, error } = await supabase.auth.signInWithPassword(credentials);
+  if (error?.code === "invalid_credentials") {
+    // First visit: create the demo account. The allowlist hook only lets
+    // this email in, and its is_demo flag comes from allowed_users.
+    const signUp = await supabase.auth.signUp(credentials);
+    if (!signUp.error) {
+      ({ data, error } = await supabase.auth.signInWithPassword(credentials));
+    }
+  }
   if (error || !data.user) {
     return { error: "Couldn't open the demo. Try again in a minute." };
   }
