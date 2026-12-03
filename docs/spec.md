@@ -18,7 +18,7 @@ Forkcast is a personal web app, installed on my iPhone home screen. It turns one
 
 - A native iOS app or App Store listing (no Apple Developer account for now).
 - Payments, social features or notifications.
-- Meal plans, recipes or a full pantry barcode database.
+- Meal plans or a full pantry barcode database. (Home recipes are in: #56. Each one is a link, ingredient lines and a per-serving saved meal, added from a Claude chat.)
 - Medical advice or aggressive weight-loss targets.
 
 **Decisions so far**
@@ -84,7 +84,8 @@ All tables live in Supabase Postgres. Every row carries `user_id`, and row-level
 | Table | Holds | Key fields |
 | --- | --- | --- |
 | profiles | Settings and target defaults | protein and calorie defaults, calorie floor, long-run distance, units, demo flag |
-| saved_meals | Reusable meals (the cache) | name, nickname, items (JSON), macros, place_id, embedding (pgvector), use_count, last_used_at, version |
+| saved_meals | Reusable meals (the cache) | name, nickname, items (JSON), macros, place_id, recipe_id, embedding (pgvector), use_count, last_used_at, version |
+| recipes | Home recipes (#56) | title, source link, yield, servings, ingredient lines with per-line numbers (JSON), notes; never the instructions |
 | meal_logs | Each time I ate something | logged_at, timezone, saved_meal_id, modifiers, portion (e.g. 0.5 for shared), macros, source (cache / AI / manual), confidence |
 | foods | Nutrition entries already looked up | provider (USDA / Nutritionix / FatSecret), provider_id, per-serving macros |
 | places | Restaurants I've ordered from | Google place_id, name, is_chain, last menu snapshot |
