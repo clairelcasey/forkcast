@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { factorLabel, withLighterLine } from "@/lib/recipes/levers";
 import { MAX_INGREDIENTS, MAX_SERVINGS } from "@/lib/recipes/recipe";
-import { getCurrentUser } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { addHomeMealRecipes, getRecipe, saveRecipe } from "@/server/recipes";
 
 const schema = z.object({
@@ -97,4 +97,23 @@ export async function addRecipePages(): Promise<{ error?: string }> {
   const { failed } = await addHomeMealRecipes(user.id);
   refresh();
   return failed ? { error: "Some meals couldn't be added. Try again." } : {};
+}
+
+const unitsSchema = z.enum(["metric", "original"]);
+
+/** How recipe amounts are shown (#74): grams first, or the recipe's units. */
+export async function setRecipeUnits(
+  units: string,
+): Promise<{ error?: string }> {
+  const parsed = unitsSchema.safeParse(units);
+  if (!parsed.success) return { error: "Couldn't save. Try again." };
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+  const supabase = await createClient();
+  // The user's own profile row, under RLS.
+  const { error } = await supabase
+    .from("profiles")
+    .update({ recipe_units: parsed.data })
+    .eq("user_id", user.id);
+  return error ? { error: "Couldn't save. Try again." } : {};
 }

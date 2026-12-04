@@ -5,7 +5,6 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronLeft, ExternalLink } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getCurrentUser } from "@/lib/supabase/server";
 import { getRecipe, viewOf } from "@/server/recipes";
 import { pictureSource } from "@/lib/meals/picture";
 import { pictureUrls } from "@/server/meal-pictures";
@@ -15,6 +14,11 @@ import { PictureControl } from "../../meals/picture-control";
 import { ServingsForm } from "../servings-form";
 import { TrimSection } from "../trim-section";
 import { contributors, lighterOptions } from "@/lib/recipes/levers";
+import { cookingLines } from "@/lib/recipes/cooking";
+import type { StoredIngredient } from "@/lib/recipes/recipe";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { missingMeasures } from "@/server/recipe-measures";
+import { IngredientList } from "../ingredient-list";
 
 export const metadata: Metadata = { title: "Recipe" };
 
@@ -130,26 +134,16 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
         options={lighterOptions(recipe.ingredients, recipe.servings)}
       />
 
-      <section aria-labelledby="ingredients" className="flex flex-col gap-2">
-        <h2 id="ingredients" className="font-medium">
-          Ingredients{" "}
-          <span className="text-sm font-normal text-muted-foreground">
-            (whole recipe: {v.whole_recipe.calories} kcal)
-          </span>
-        </h2>
-        <ul className="divide-y rounded-xl border">
-          {v.ingredients.map((l, i) => (
-            <li key={i} className="flex flex-col gap-0.5 px-4 py-3">
-              <span>{l.line}</span>
-              <span className="text-sm text-muted-foreground tabular-nums">
-                {l.calories === null
-                  ? `Not counted (${l.from.replace(/^skipped: /, "")})`
-                  : `${l.calories} kcal · ${l.protein_g}g protein${l.kept ? ` · ${Math.round(l.kept * 100)}% ends up in the dish` : ""}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Suspense
+        fallback={<div className="h-64 animate-pulse rounded-xl bg-muted" />}
+      >
+        <Ingredients
+          userId={user.id}
+          ingredients={recipe.ingredients}
+          servings={recipe.servings}
+          wholeCalories={v.whole_recipe.calories}
+        />
+      </Suspense>
 
       {v.notes ? (
         <section aria-labelledby="notes" className="flex flex-col gap-2">
@@ -160,5 +154,41 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
         </section>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The ingredient list in the user's units (#74). Its own Suspense boundary:
+ * older recipes look their household measures up in USDA first.
+ */
+async function Ingredients({
+  userId,
+  ingredients,
+  servings,
+  wholeCalories,
+}: {
+  userId: string;
+  ingredients: StoredIngredient[];
+  servings: number;
+  wholeCalories: number;
+}) {
+  const supabase = await createClient();
+  const [{ data: profile }, fetched] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("recipe_units")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    missingMeasures(ingredients),
+  ]);
+  return (
+    <IngredientList
+      lines={cookingLines(ingredients, fetched)}
+      servings={servings}
+      wholeCalories={wholeCalories}
+      initialUnits={
+        profile?.recipe_units === "original" ? "original" : "metric"
+      }
+    />
   );
 }
