@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ExtraNutrientKey, ExtraNutrients } from "@/lib/meals/nutrients";
 import {
   NutritionSearchError,
   type FoodDetail,
@@ -30,6 +31,12 @@ const NUTRIENT = {
   protein: 1003,
   fat: 1004,
   carbs: 1005,
+  fiber: 1079,
+  sugars: 2000, // "Total Sugars"
+  sugarsFoundation: 1063, // "Sugars, Total" in Foundation foods
+  addedSugars: 1235,
+  sodium: 1093, // mg
+  satFat: 1258,
 } as const;
 
 const nutrientSchema = z.object({
@@ -117,6 +124,20 @@ export function normalizeUsdaFood(raw: unknown): FoodEntry | null {
         }
       : null;
 
+  const extras: [ExtraNutrientKey, number | null][] = [
+    ["sat_fat_g", value(NUTRIENT.satFat, "G")],
+    ["fiber_g", value(NUTRIENT.fiber, "G")],
+    [
+      "sugars_g",
+      value(NUTRIENT.sugars, "G") ?? value(NUTRIENT.sugarsFoundation, "G"),
+    ],
+    ["added_sugars_g", value(NUTRIENT.addedSugars, "G")],
+    ["sodium_mg", value(NUTRIENT.sodium, "MG")],
+  ];
+  const nutrients: ExtraNutrients = Object.fromEntries(
+    extras.filter(([, v]) => v !== null && v >= 0),
+  );
+
   return {
     provider: "usda",
     providerId: String(food.fdcId),
@@ -128,6 +149,7 @@ export function normalizeUsdaFood(raw: unknown): FoodEntry | null {
     protein_g: protein,
     carbs_g: value(NUTRIENT.carbs, "G"),
     fat_g: value(NUTRIENT.fat, "G"),
+    ...(Object.keys(nutrients).length ? { nutrients } : {}),
     serving,
     kind: food.dataType,
   };

@@ -60,7 +60,7 @@ export async function rememberFoods(userId: string, foods: FoodEntry[]) {
       protein_g: f.protein_g,
       carbs_g: f.carbs_g,
       fat_g: f.fat_g,
-      raw: { kind: f.kind, serving: f.serving },
+      raw: { kind: f.kind, serving: f.serving, nutrients: f.nutrients ?? null },
     })),
     { onConflict: "user_id,provider,provider_id" },
   );
