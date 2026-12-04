@@ -19,7 +19,13 @@ type MealDef = {
   name: string;
   nickname?: string;
   slot: Slot;
-  items: [name: string, quantity: string, calories: number, protein: number][];
+  items: [
+    name: string,
+    quantity: string,
+    calories: number,
+    protein: number,
+    fiber: number,
+  ][];
 };
 
 /** Made-up home meals; numbers are invented, not from any brand. */
@@ -30,9 +36,9 @@ const MEALS: MealDef[] = [
     nickname: "oats",
     slot: "breakfast",
     items: [
-      ["Rolled oats", "1/2 cup", 150, 5],
-      ["Greek yogurt", "3/4 cup", 100, 17],
-      ["Blueberries", "1/2 cup", 42, 0.5],
+      ["Rolled oats", "1/2 cup", 150, 5, 4],
+      ["Greek yogurt", "3/4 cup", 100, 17, 0],
+      ["Blueberries", "1/2 cup", 42, 0.5, 1.8],
     ],
   },
   {
@@ -40,9 +46,9 @@ const MEALS: MealDef[] = [
     name: "two eggs on toast",
     slot: "breakfast",
     items: [
-      ["Eggs", "2 large", 144, 12.6],
-      ["Sourdough toast", "1 slice", 120, 4.5],
-      ["Butter", "1 tsp", 34, 0],
+      ["Eggs", "2 large", 144, 12.6, 0],
+      ["Sourdough toast", "1 slice", 120, 4.5, 1],
+      ["Butter", "1 tsp", 34, 0, 0],
     ],
   },
   {
@@ -51,10 +57,10 @@ const MEALS: MealDef[] = [
     nickname: "usual bowl",
     slot: "lunch",
     items: [
-      ["Grilled chicken", "4 oz", 187, 35],
-      ["Brown rice", "1 cup", 216, 5],
-      ["Roasted vegetables", "1 cup", 80, 3],
-      ["Tahini dressing", "2 tbsp", 120, 3],
+      ["Grilled chicken", "4 oz", 187, 35, 0],
+      ["Brown rice", "1 cup", 216, 5, 3.5],
+      ["Roasted vegetables", "1 cup", 80, 3, 4],
+      ["Tahini dressing", "2 tbsp", 120, 3, 1.4],
     ],
   },
   {
@@ -62,8 +68,8 @@ const MEALS: MealDef[] = [
     name: "turkey sandwich and an apple",
     slot: "lunch",
     items: [
-      ["Turkey sandwich", "1 sandwich", 360, 24],
-      ["Apple", "1 medium", 95, 0.5],
+      ["Turkey sandwich", "1 sandwich", 360, 24, 4],
+      ["Apple", "1 medium", 95, 0.5, 4.4],
     ],
   },
   {
@@ -71,8 +77,8 @@ const MEALS: MealDef[] = [
     name: "lentil soup with bread",
     slot: "lunch",
     items: [
-      ["Lentil soup", "1 1/2 cups", 270, 16],
-      ["Whole wheat bread", "1 slice", 110, 4],
+      ["Lentil soup", "1 1/2 cups", 270, 16, 9],
+      ["Whole wheat bread", "1 slice", 110, 4, 2],
     ],
   },
   {
@@ -80,9 +86,9 @@ const MEALS: MealDef[] = [
     name: "salmon, potatoes and greens",
     slot: "dinner",
     items: [
-      ["Baked salmon", "5 oz", 290, 31],
-      ["Roasted potatoes", "1 cup", 190, 4],
-      ["Green salad", "1 bowl", 60, 2],
+      ["Baked salmon", "5 oz", 290, 31, 0],
+      ["Roasted potatoes", "1 cup", 190, 4, 3],
+      ["Green salad", "1 bowl", 60, 2, 2],
     ],
   },
   {
@@ -90,9 +96,9 @@ const MEALS: MealDef[] = [
     name: "pasta with turkey meatballs",
     slot: "dinner",
     items: [
-      ["Pasta", "1 1/2 cups", 320, 12],
-      ["Turkey meatballs", "4 meatballs", 260, 24],
-      ["Marinara", "1/2 cup", 70, 2],
+      ["Pasta", "1 1/2 cups", 320, 12, 3.8],
+      ["Turkey meatballs", "4 meatballs", 260, 24, 1],
+      ["Marinara", "1/2 cup", 70, 2, 2.5],
     ],
   },
   {
@@ -100,25 +106,25 @@ const MEALS: MealDef[] = [
     name: "tofu stir fry with rice",
     slot: "dinner",
     items: [
-      ["Tofu", "6 oz", 180, 18],
-      ["Stir-fried vegetables", "1 1/2 cups", 90, 4],
-      ["White rice", "1 cup", 205, 4],
-      ["Stir-fry sauce", "2 tbsp", 60, 1],
+      ["Tofu", "6 oz", 180, 18, 1.5],
+      ["Stir-fried vegetables", "1 1/2 cups", 90, 4, 4],
+      ["White rice", "1 cup", 205, 4, 0.6],
+      ["Stir-fry sauce", "2 tbsp", 60, 1, 0],
     ],
   },
   {
     key: "shake",
     name: "protein shake",
     slot: "snack",
-    items: [["Protein shake with milk", "1 shake", 250, 30]],
+    items: [["Protein shake with milk", "1 shake", 250, 30, 1]],
   },
   {
     key: "applepb",
     name: "apple and peanut butter",
     slot: "snack",
     items: [
-      ["Apple", "1 medium", 95, 0.5],
-      ["Peanut butter", "2 tbsp", 190, 8],
+      ["Apple", "1 medium", 95, 0.5, 4.4],
+      ["Peanut butter", "2 tbsp", 190, 8, 1.6],
     ],
   },
 ];
@@ -214,13 +220,14 @@ export function rng(seed: number) {
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 const toItems = (def: MealDef): MealItem[] =>
-  def.items.map(([name, quantity, calories, protein_g]) => ({
+  def.items.map(([name, quantity, calories, protein_g, fiber_g]) => ({
     name,
     quantity,
     calories,
     protein_g,
     portion: 1,
     confidence: "medium",
+    nutrients: { fiber_g },
   }));
 
 /** Which meal each slot gets on day `i` (0 = oldest). */

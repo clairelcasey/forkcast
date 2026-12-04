@@ -31,6 +31,7 @@ describe("todayView", () => {
       targets: dayTargets([], profile),
       meals: [meal],
       timeZone: "America/Los_Angeles",
+      fiberTarget: 28,
     });
     expect(v).toMatchObject({
       is_today: true,
@@ -50,6 +51,7 @@ describe("todayView", () => {
         name: "two eggs on toast",
         calories: 320,
         protein_g: 18.3,
+        fiber_g: null,
         source: "ai",
       },
     ]);
@@ -67,6 +69,7 @@ describe("todayView", () => {
       targets,
       meals: [],
       timeZone: "UTC",
+      fiberTarget: 28,
     });
     const json = JSON.stringify(v) + todayText(v);
     // The calorie target (2000 + 700) is fine; distances and Strava's estimate aren't.
@@ -85,6 +88,7 @@ describe("todayView", () => {
         targets: floor,
         meals: [],
         timeZone: "UTC",
+        fiberTarget: 28,
       }).target_notes,
     ).toEqual(["Calories set to the calorie floor."]);
 
@@ -96,6 +100,7 @@ describe("todayView", () => {
         targets: slow,
         meals: [],
         timeZone: "UTC",
+        fiberTarget: 28,
       }).target_notes,
     ).toEqual(["Calories raised because weight is dropping quickly."]);
 
@@ -105,6 +110,7 @@ describe("todayView", () => {
       targets: dayTargets([], { ...profile, baseline_calories: null }),
       meals: [meal],
       timeZone: "UTC",
+      fiberTarget: 28,
     });
     expect(none.remaining.calories).toBeNull();
     expect(todayText(none)).toContain("320 eaten (no target yet)");
@@ -117,10 +123,36 @@ describe("todayView", () => {
       targets: dayTargets([], profile),
       meals: [{ ...meal, calories: 1800, protein_g: 120 }],
       timeZone: "UTC",
+      fiberTarget: 28,
     });
     expect(v.remaining.calories).toEqual({ left: 0, past: 100 });
     const text = todayText(v);
     expect(text).toContain("Calories: 1800 of 1700 (+100)");
     expect(text).toContain("Protein: 120 of 100 g (+20)");
+  });
+
+  it("tracks fiber against the goal, counting meals without numbers", () => {
+    const v = todayView({
+      date: "2026-12-03",
+      today: "2026-12-03",
+      targets: dayTargets([], profile),
+      meals: [
+        { ...meal, nutrients: { totals: { fiber_g: 9.4 }, partial: [] } },
+        {
+          ...meal,
+          nutrients: { totals: { fiber_g: 3 }, partial: ["fiber_g"] },
+        },
+        meal,
+      ],
+      timeZone: "UTC",
+      fiberTarget: 28,
+    });
+    expect(v.targets.fiber_g).toBe(28);
+    expect(v.eaten).toMatchObject({ fiber_g: 12.4, fiber_incomplete: 2 });
+    expect(v.remaining.fiber_g).toEqual({ left: 16, past: 0 });
+    expect(v.meals.map((m) => m.fiber_g)).toEqual([9.4, 3, null]);
+    expect(todayText(v)).toContain(
+      "Fiber: 12 of 28 g, 16 left (2 meals without full fiber numbers)",
+    );
   });
 });

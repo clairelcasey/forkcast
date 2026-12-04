@@ -20,7 +20,7 @@ export async function getToday(
   const { data: profile } = await db
     .from("profiles")
     .select(
-      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
+      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
     )
     .eq("user_id", userId)
     .maybeSingle();
@@ -57,7 +57,9 @@ export async function getToday(
     ),
     db
       .from("meal_logs")
-      .select("logged_at, input_text, items, calories, protein_g, source")
+      .select(
+        "logged_at, input_text, items, calories, protein_g, source, nutrients",
+      )
       .eq("user_id", userId)
       .eq("local_date", date)
       .order("logged_at", { ascending: true }),
@@ -74,6 +76,7 @@ export async function getToday(
       protein_g: Number(m.protein_g),
     })),
     timeZone: profile.timezone,
+    fiberTarget: profile.fiber_target_g,
   });
   return { data: view, text: todayText(view) };
 }
