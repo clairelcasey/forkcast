@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HEAVY_EDIT_CHANGE } from "@/lib/meals/edits";
 import type { Latency, Share } from "@/lib/stats/stats";
+import type { NutrientAverages } from "@/lib/stats/nutrients";
+import { NUTRIENT_LABELS } from "@/lib/meals/nutrients";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { STATS_RANGES, statsFor, type StatsRange } from "@/server/stats";
@@ -174,7 +177,52 @@ export async function StatsView({
           )}
         </CardContent>
       </Card>
+
+      <MoreNutrients averages={stats.nutrients} />
     </>
+  );
+}
+
+/** Secondary (#46): closed by default, plain numbers, no goals or colors. */
+function MoreNutrients({ averages }: { averages: NutrientAverages }) {
+  return (
+    <Card>
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-6 [&::-webkit-details-marker]:hidden">
+          <span className="text-base font-semibold">More nutrients</span>
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <CardContent className="flex flex-col gap-3 pt-3">
+          <p className="text-sm text-muted-foreground">
+            Average per day logged ({averages.days}{" "}
+            {averages.days === 1 ? "day" : "days"}). Meals logged before these
+            were tracked, or typed by hand, have no numbers, so averages can run
+            low.
+          </p>
+          {averages.rows.map((r) => {
+            const { name, unit } = NUTRIENT_LABELS[r.key];
+            return (
+              <div
+                key={r.key}
+                className="flex items-baseline justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm">{name}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {r.coverage.total
+                      ? `Full numbers for ${r.coverage.count} of ${r.coverage.total} meals`
+                      : "No meals yet"}
+                  </p>
+                </div>
+                <p className="text-sm font-medium whitespace-nowrap tabular-nums">
+                  {r.perDay === null ? "–" : `${r.perDay} ${unit}`}
+                </p>
+              </div>
+            );
+          })}
+        </CardContent>
+      </details>
+    </Card>
   );
 }
 
