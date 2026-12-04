@@ -16,10 +16,10 @@ export default function HomePage({
         <h1 className="text-xl font-semibold">Forkcast</h1>
         <div className="flex items-center">
           <Link
-            href="/recipes"
+            href="/library"
             className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
           >
-            Recipes
+            Library
           </Link>
           <Link
             href="/stats"
