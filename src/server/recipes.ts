@@ -44,15 +44,20 @@ async function activeMeals(recipeIds: string[]) {
   return new Map((data ?? []).map((m) => [m.recipe_id!, m]));
 }
 
-/** The user's recipes, by title. */
-export async function listRecipes(userId: string): Promise<RecipeSummary[]> {
+/** The user's recipes, by title (only `ids` when given). */
+export async function listRecipes(
+  userId: string,
+  ids?: string[],
+): Promise<RecipeSummary[]> {
+  if (ids?.length === 0) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("recipes")
     .select("id, title, source_url, servings, image_url")
     .eq("user_id", userId)
-    .eq("archived", false)
-    .order("title");
+    .eq("archived", false);
+  if (ids) query = query.in("id", ids);
+  const { data, error } = await query.order("title");
   if (error) throw new Error(`recipes: ${error.code}`);
   const meals = await activeMeals((data ?? []).map((r) => r.id));
   return (data ?? []).map((r) => {
