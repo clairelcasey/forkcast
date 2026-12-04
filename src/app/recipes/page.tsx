@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { homeMealCandidates, listRecipes } from "@/server/recipes";
 import { AddRecipePages } from "./add-pages";
+import { pictureUrls } from "@/server/meal-pictures";
+import { MealPicture } from "@/components/meal-picture";
 
 export const metadata: Metadata = { title: "Recipes" };
 
@@ -41,6 +43,7 @@ async function RecipeList() {
     listRecipes(user.id),
     homeMealCandidates(user.id),
   ]);
+  const pictures = await pictureUrls(recipes.map((r) => r.picture));
   const offer = candidates.length ? (
     <AddRecipePages names={candidates.map((c) => c.title)} />
   ) : null;
@@ -59,12 +62,13 @@ async function RecipeList() {
     <>
       {offer}
       <ul className="divide-y rounded-xl border" aria-label="Recipes">
-        {recipes.map((r) => (
+        {recipes.map((r, i) => (
           <li key={r.recipe_id}>
             <Link
               href={`/recipes/${r.recipe_id}`}
               className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-accent"
             >
+              {pictures[i] ? <MealPicture src={pictures[i]} size="md" /> : null}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{r.title}</span>
                 <span className="text-sm text-muted-foreground tabular-nums">
