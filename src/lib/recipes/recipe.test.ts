@@ -96,6 +96,19 @@ describe("buildIngredients", () => {
     });
   });
 
+  it("keeps household measures for display without changing the numbers", () => {
+    const measures = new Map([["usda:2", [{ label: "1 tbsp", grams: 13.5 }]]]);
+    const r = buildIngredients(tofuBowl, foods, measures);
+    if (!r.ok) throw new Error(r.problems.join());
+    const stored = storedIngredientsSchema.parse(r.ingredients);
+    expect(stored[1]).toMatchObject({
+      portions: [{ label: "1 tbsp", grams: 13.5 }],
+      calories: 179,
+    });
+    expect(stored[0]).not.toHaveProperty("portions");
+    expect(recipeTotals(stored).calories).toBe(1371);
+  });
+
   it("refuses lines without a USDA entry instead of guessing", () => {
     const r = buildIngredients(
       [input({ line: "1 cup mystery sauce", amount: 240, unit: "g" })],
