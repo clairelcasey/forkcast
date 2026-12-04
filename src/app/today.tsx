@@ -22,6 +22,14 @@ import { picturesForMeals } from "@/server/meal-pictures";
 import { MealPicture } from "@/components/meal-picture";
 import { localDate, remaining, sumMacros } from "@/lib/targets/targets";
 import {
+  dayFiber,
+  fiberLabel,
+  fiberProgress,
+  incompleteNote,
+  mealFiber,
+  type DayFiber,
+} from "@/lib/meals/fiber";
+import {
   addDays,
   dayLabel,
   isLoggableDate,
@@ -42,6 +50,7 @@ type MealRow = {
   source: string;
   via: string;
   saved_meal_id: string | null;
+  nutrients: unknown;
 };
 
 // The log box, today's remaining targets and today's meals. Reads cookies, so render it inside
@@ -67,7 +76,7 @@ export async function Today({
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "timezone, units, is_demo, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
+      "timezone, units, is_demo, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
     )
     .eq("user_id", user.id)
     .maybeSingle();
@@ -105,12 +114,18 @@ export async function Today({
     { data: manualRuns },
   ] = await Promise.all([
     showReview
-      ? lastWeekReview(user.id, today, targetProfile, adjustments)
+      ? lastWeekReview(
+          user.id,
+          today,
+          targetProfile,
+          adjustments,
+          profile.fiber_target_g,
+        )
       : null,
     supabase
       .from("meal_logs")
       .select(
-        "id, logged_at, input_text, items, calories, protein_g, local_date, source, via, saved_meal_id",
+        "id, logged_at, input_text, items, calories, protein_g, local_date, source, via, saved_meal_id, nutrients",
       )
       .eq("user_id", user.id)
       .eq("local_date", date)
@@ -138,6 +153,7 @@ export async function Today({
 
   const rows = meals ?? [];
   const eaten = sumMacros(rows);
+  const fiber = dayFiber(rows);
   // Saved-meal pictures (issue #31) for the chips and the meal list, signed
   // in one batch.
   const pictures = await picturesForMeals([
@@ -203,6 +219,7 @@ export async function Today({
               eaten={eaten.calories}
             />
           )}
+          <FiberStat target={profile.fiber_target_g} fiber={fiber} />
         </CardContent>
       </Card>
 
@@ -309,6 +326,55 @@ function RemainingStat({
   );
 }
 
+/**
+ * Fiber, full width under protein and calories: the goal is the same every
+ * day, so a bar shows the day filling up. Neutral when past it (rule 7).
+ */
+function FiberStat({ target, fiber }: { target: number; fiber: DayFiber }) {
+  const { left, past } = remaining(target, fiber.eaten);
+  const eaten = Math.round(fiber.eaten);
+  const note = incompleteNote(fiber.incomplete);
+  return (
+    <div className="col-span-2 flex flex-col gap-2 border-t pt-4">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted-foreground">Fiber</p>
+          <p className="text-2xl font-semibold tabular-nums">
+            {left > 0 ? (
+              <>
+                {left}g <span className="text-base font-normal">left</span>
+              </>
+            ) : (
+              <>
+                {eaten}g{" "}
+                <span className="text-base font-normal">goal reached</span>
+              </>
+            )}
+          </p>
+        </div>
+        <p className="pb-1 text-xs text-muted-foreground tabular-nums">
+          {past > 0 ? `+${past}g past ${target}g` : `${eaten} of ${target}g`}
+        </p>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Fiber"
+        aria-valuemin={0}
+        aria-valuemax={target}
+        aria-valuenow={Math.min(eaten, target)}
+        aria-valuetext={`${eaten} of ${target} grams`}
+        className="h-2 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-[width]"
+          style={{ width: `${fiberProgress(fiber.eaten, target) * 100}%` }}
+        />
+      </div>
+      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+    </div>
+  );
+}
+
 function MealList({
   meals,
   pictures,
@@ -339,6 +405,7 @@ function MealList({
       <ul className="divide-y rounded-xl border">
         {meals.map((meal) => {
           const name = mealName(meal);
+          const fiber = fiberLabel(mealFiber(meal.nutrients));
           const picture = meal.saved_meal_id
             ? pictures.get(meal.saved_meal_id)
             : undefined;
@@ -367,6 +434,7 @@ function MealList({
                       {time.format(new Date(meal.logged_at))} ·{" "}
                       {Math.round(Number(meal.calories))} kcal ·{" "}
                       {round1(Number(meal.protein_g))}g protein
+                      {fiber ? ` · ${fiber}` : null}
                       {meal.via === "connector" ? " · from Claude" : null}
                       {meal.source === "label" ? " · label numbers" : null}
                     </span>
@@ -413,6 +481,11 @@ export function TodaySkeleton() {
               <p className="text-2xl font-semibold">—</p>
             </div>
           ))}
+          <div className="col-span-2 flex flex-col gap-2 border-t pt-4">
+            <p className="text-sm text-muted-foreground">Fiber</p>
+            <p className="text-2xl font-semibold">—</p>
+            <div className="h-2 rounded-full bg-muted" />
+          </div>
         </CardContent>
       </Card>
     </>

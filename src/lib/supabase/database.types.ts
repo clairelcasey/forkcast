@@ -385,6 +385,7 @@ export type Database = {
           calorie_floor: number;
           created_at: string;
           display_name: string | null;
+          fiber_target_g: number;
           is_demo: boolean;
           long_run_distance_m: number;
           max_loss_lb_per_week: number;
@@ -404,6 +405,7 @@ export type Database = {
           calorie_floor?: number;
           created_at?: string;
           display_name?: string | null;
+          fiber_target_g?: number;
           is_demo?: boolean;
           long_run_distance_m?: number;
           max_loss_lb_per_week?: number;
@@ -422,6 +424,7 @@ export type Database = {
           calorie_floor?: number;
           created_at?: string;
           display_name?: string | null;
+          fiber_target_g?: number;
           is_demo?: boolean;
           long_run_distance_m?: number;
           max_loss_lb_per_week?: number;

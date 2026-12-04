@@ -1,5 +1,6 @@
 import { addDays } from "@/lib/meals/days";
 import { share, type Share } from "@/lib/stats/stats";
+import { DEFAULT_FIBER_TARGET_G, type MealFiber } from "@/lib/meals/fiber";
 
 // The Monday weekly review (spec "Core flows" 7). Plain, tested code: no AI,
 // and only the user's own rows. Wording stays neutral (CLAUDE.md rule 7):
@@ -9,6 +10,10 @@ import { share, type Share } from "@/lib/stats/stats";
 export const MIN_LOGGED_DAYS = 4;
 /** Protein under this share of target gets a suggestion. */
 const PROTEIN_SHORT_RATIO = 0.9;
+/** Fiber under this share of the goal gets a suggestion. */
+const FIBER_SHORT_RATIO = 0.75;
+/** …but only when most meals had full fiber numbers (else it reads low). */
+const FIBER_MIN_COMPLETE = 0.8;
 /** Calories under this share of target: suggest eating more (guardrail). */
 const CALORIES_LOW_RATIO = 0.8;
 /** Calories over this share of target get a neutral note. */
@@ -39,6 +44,8 @@ export type ReviewLog = {
   calories: number;
   protein_g: number;
   source: "ai" | "cache" | "manual" | "label";
+  /** From meal_logs.nutrients; missing = unknown. */
+  fiber?: MealFiber;
 };
 
 export type ReviewTargets = { protein_g: number; calories: number | null };
@@ -52,6 +59,8 @@ export type ReviewInput = {
   /** Trend change per week in the user's unit, or null without a trend. */
   weightPerWeek: number | null;
   unit: "lb" | "kg";
+  /** The daily fiber goal (the same every day). */
+  fiberTarget?: number;
 };
 
 export type WeeklyReview = {
@@ -61,6 +70,11 @@ export type WeeklyReview = {
   /** Averages over the days with logs; null when nothing was logged. */
   protein: { average: number; target: number } | null;
   calories: { average: number; target: number } | null;
+  /**
+   * Average over logged days with any fiber number. `complete` is the share
+   * of the week's meals with full numbers (the rest make it read low).
+   */
+  fiber: { average: number; target: number; complete: number } | null;
   weight: { perWeek: number; unit: "lb" | "kg" } | null;
   /** Logs that came from a saved meal (no AI call). */
   cacheHitRate: Share;
@@ -83,11 +97,19 @@ export function weeklyReview(input: ReviewInput): WeeklyReview {
     (l) => l.local_date >= start && l.local_date <= end,
   );
 
-  const perDay = new Map<string, { calories: number; protein_g: number }>();
+  const perDay = new Map<
+    string,
+    { calories: number; protein_g: number; fiber_g: number | null }
+  >();
   for (const l of logs) {
-    const day = perDay.get(l.local_date) ?? { calories: 0, protein_g: 0 };
+    const day = perDay.get(l.local_date) ?? {
+      calories: 0,
+      protein_g: 0,
+      fiber_g: null,
+    };
     day.calories += Number(l.calories);
     day.protein_g += Number(l.protein_g);
+    if (l.fiber?.g != null) day.fiber_g = (day.fiber_g ?? 0) + l.fiber.g;
     perDay.set(l.local_date, day);
   }
   const days = [...perDay.entries()];
@@ -118,6 +140,17 @@ export function weeklyReview(input: ReviewInput): WeeklyReview {
           average: Math.round(caloriesAvg),
           target: Math.round(caloriesTarget),
         };
+  const fiberAvg = average(
+    days.flatMap(([, d]) => (d.fiber_g === null ? [] : [d.fiber_g])),
+  );
+  const fiber =
+    fiberAvg === null
+      ? null
+      : {
+          average: Math.round(fiberAvg),
+          target: input.fiberTarget ?? DEFAULT_FIBER_TARGET_G,
+          complete: logs.filter((l) => l.fiber?.complete).length / logs.length,
+        };
   const weight =
     input.weightPerWeek === null
       ? null
@@ -133,10 +166,18 @@ export function weeklyReview(input: ReviewInput): WeeklyReview {
     daysLogged: days.length,
     protein,
     calories,
+    fiber,
     weight,
     cacheHitRate,
     headline: headline(days.length, protein, weight),
-    suggestion: suggestion(days.length, protein, calories, logs, cacheHitRate),
+    suggestion: suggestion(
+      days.length,
+      protein,
+      calories,
+      fiber,
+      logs,
+      cacheHitRate,
+    ),
   };
 }
 
@@ -156,6 +197,7 @@ function suggestion(
   daysLogged: number,
   protein: WeeklyReview["protein"],
   calories: WeeklyReview["calories"],
+  fiber: WeeklyReview["fiber"],
   logs: ReviewLog[],
   cacheHitRate: Share,
 ): string {
@@ -169,6 +211,14 @@ function suggestion(
   if (protein && protein.average < protein.target * PROTEIN_SHORT_RATIO) {
     const gap = protein.target - protein.average;
     return `Protein averaged ${gap}g under target. One protein-rich snack a day would close most of it.`;
+  }
+  if (
+    fiber &&
+    fiber.complete >= FIBER_MIN_COMPLETE &&
+    fiber.average < fiber.target * FIBER_SHORT_RATIO
+  ) {
+    const gap = fiber.target - fiber.average;
+    return `Fiber averaged ${gap}g under the goal. A serving of beans, berries or oats a day would close most of it.`;
   }
   const aiLogs = logs.filter((l) => l.source === "ai").length;
   if (

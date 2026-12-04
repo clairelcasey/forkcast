@@ -5,6 +5,34 @@ import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { isDemoUser } from "@/server/demo";
 import { disconnectStrava } from "@/server/strava";
 import { removeAllPictures } from "@/server/meal-pictures";
+import { refresh } from "next/cache";
+import {
+  MAX_FIBER_TARGET_G,
+  MIN_FIBER_TARGET_G,
+  parseFiberTarget,
+} from "@/lib/meals/fiber";
+
+/** Sets the daily fiber goal (issue #38). Runs as the user under RLS. */
+export async function setFiberTarget(
+  value: number,
+): Promise<{ error?: string }> {
+  const grams = parseFiberTarget(value);
+  if (grams === null) {
+    return {
+      error: `Pick a goal from ${MIN_FIBER_TARGET_G} to ${MAX_FIBER_TARGET_G} g.`,
+    };
+  }
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ fiber_target_g: grams })
+    .eq("user_id", user.id);
+  if (error) return { error: "Couldn't save. Try again." };
+  refresh();
+  return {};
+}
 
 export type DeleteState = { error?: string };
 

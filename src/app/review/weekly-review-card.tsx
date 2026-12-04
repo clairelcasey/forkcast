@@ -55,6 +55,15 @@ export function WeeklyReviewCard({ review }: { review: WeeklyReview }) {
             }
           />
           <Average
+            label="Fiber"
+            value={review.fiber ? `${review.fiber.average}g` : "–"}
+            note={
+              review.fiber
+                ? `a day · goal ${review.fiber.target}g`
+                : "no fiber numbers"
+            }
+          />
+          <Average
             label="From saved meals"
             value={
               cache.rate === null ? "–" : `${Math.round(cache.rate * 100)}%`

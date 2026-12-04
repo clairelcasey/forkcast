@@ -3,6 +3,7 @@ import { mealMatchKey } from "@/lib/meals/normalize";
 import type { Database } from "@/lib/supabase/database.types";
 import { localDate } from "@/lib/targets/targets";
 import { buildDemoData, DEMO_TIMEZONE } from "./data";
+import { storedNutrients } from "@/lib/meals/nutrients";
 
 // Replaces a demo account's data with fresh fake data. Runs as the demo user
 // (their own session, under RLS; no service role), from the seed script or
@@ -91,6 +92,7 @@ export async function seedDemoAccount(
       items: l.items,
       calories: l.calories,
       protein_g: l.protein_g,
+      nutrients: storedNutrients(l.items),
       source: l.source,
       confidence: "medium",
       ...(l.parsed
