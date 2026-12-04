@@ -258,6 +258,7 @@ export type Database = {
           local_date: string;
           logged_at: string;
           modifiers: Json | null;
+          nutrients: Json | null;
           parse_ms: number | null;
           parsed_calories: number | null;
           parsed_items: Json | null;
@@ -287,6 +288,7 @@ export type Database = {
           local_date: string;
           logged_at?: string;
           modifiers?: Json | null;
+          nutrients?: Json | null;
           parse_ms?: number | null;
           parsed_calories?: number | null;
           parsed_items?: Json | null;
@@ -315,6 +317,7 @@ export type Database = {
           local_date?: string;
           logged_at?: string;
           modifiers?: Json | null;
+          nutrients?: Json | null;
           parse_ms?: number | null;
           parsed_calories?: number | null;
           parsed_items?: Json | null;

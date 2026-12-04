@@ -6,6 +6,11 @@ import {
   type StatsCall,
   type StatsLog,
 } from "@/lib/stats/stats";
+import {
+  nutrientAverages,
+  type NutrientAverages,
+  type NutrientLog,
+} from "@/lib/stats/nutrients";
 
 export const STATS_RANGES = { "7d": 7, "30d": 30, all: null } as const;
 export type StatsRange = keyof typeof STATS_RANGES;
@@ -38,7 +43,7 @@ async function readAll<T>(
 export async function statsFor(
   userId: string,
   range: StatsRange,
-): Promise<Stats> {
+): Promise<Stats & { nutrients: NutrientAverages }> {
   const supabase = await createClient();
   const days = STATS_RANGES[range];
   const since =
@@ -51,7 +56,7 @@ export async function statsFor(
       supabase
         .from("meal_logs")
         .select(
-          "id, logged_at, input_text, source, calories, protein_g, parsed_source, parsed_calories, parsed_protein_g, edited, parse_ms",
+          "id, logged_at, local_date, input_text, source, calories, protein_g, parsed_source, parsed_calories, parsed_protein_g, edited, parse_ms, nutrients",
         )
         .eq("user_id", userId)
         .gte("logged_at", since)
@@ -70,5 +75,8 @@ export async function statsFor(
         .range(from, to),
     ),
   ]);
-  return computeStats(logs as StatsLog[], calls as StatsCall[]);
+  return {
+    ...computeStats(logs as StatsLog[], calls as StatsCall[]),
+    nutrients: nutrientAverages(logs as unknown as NutrientLog[]),
+  };
 }

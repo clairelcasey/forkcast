@@ -2,6 +2,8 @@
 // estimates an amount; calories and protein are then computed in code
 // (CLAUDE.md rule 5). It never sees or invents the numbers themselves.
 
+import type { ExtraNutrients } from "@/lib/meals/nutrients";
+
 export type NutritionProviderId = "usda" | "nutritionix" | "fatsecret";
 
 export type FoodEntry = {
@@ -16,6 +18,8 @@ export type FoodEntry = {
   protein_g: number;
   carbs_g: number | null;
   fat_g: number | null;
+  /** Fiber, sugars, sodium, … per the same basis; missing ones are unknown. */
+  nutrients?: ExtraNutrients;
   /** The label serving, when the provider has one (e.g. 52 g, "1 bar"). */
   serving: { amount: number; unit: "g" | "ml"; label: string | null } | null;
   /** Provider-specific kind, e.g. USDA "SR Legacy", "Foundation", "Branded". */

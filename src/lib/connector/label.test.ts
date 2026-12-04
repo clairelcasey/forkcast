@@ -62,6 +62,19 @@ describe("labelProblem", () => {
     ).not.toBeNull();
     expect(labelProblem({ ...burrito, fat_g: 3.8 })).not.toBeNull();
   });
+
+  it("catches parts bigger than the whole", () => {
+    expect(labelProblem({ ...fiberTortilla, fiber_g: 15 })).toBeNull();
+    expect(labelProblem({ ...fiberTortilla, fiber_g: 25 })).toMatch(
+      /fiber is more than total carbs/,
+    );
+    expect(labelProblem({ ...burrito, sat_fat_g: 40 })).toMatch(
+      /saturated fat/,
+    );
+    expect(
+      labelProblem({ ...yogurt, sugars_g: 9, added_sugars_g: 12 }),
+    ).toMatch(/added sugars/);
+  });
 });
 
 describe("labelItems", () => {
@@ -76,6 +89,7 @@ describe("labelItems", () => {
       protein_g: 46,
       portion: 0.5,
       confidence: null,
+      nutrients: { carbs_g: 118, fat_g: 38 },
       label: { kind: "published", source_url: "https://example.com/nutrition" },
     });
     expect(result.items[0].label).toEqual({
@@ -84,6 +98,19 @@ describe("labelItems", () => {
     });
     expect(mealItemsSchema.safeParse(result.items).success).toBe(true);
     expect(mealTotals(result.items)).toEqual({ calories: 613, protein_g: 35 });
+  });
+
+  it("keeps printed fiber, sugars and sodium for later", () => {
+    const result = labelItems([
+      { ...yogurt, sugars_g: 9, added_sugars_g: 5, sodium_mg: 55 },
+    ]);
+    expect(result.ok && result.items[0].nutrients).toEqual({
+      carbs_g: 13,
+      fat_g: 0,
+      sugars_g: 9,
+      added_sugars_g: 5,
+      sodium_mg: 55,
+    });
   });
 
   it("saves nothing when any item is off", () => {

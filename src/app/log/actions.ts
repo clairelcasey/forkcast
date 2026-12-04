@@ -1,5 +1,6 @@
 "use server";
 
+import { storedNutrients } from "@/lib/meals/nutrients";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { dailyParseLimit, getMealParser } from "@/ai/parser";
@@ -303,6 +304,7 @@ export async function saveMealLog(
       items: meal.items,
       calories: totals.calories,
       protein_g: totals.protein_g,
+      nutrients: storedNutrients(meal.items),
       source: meal.source,
       confidence: meal.source === "manual" ? null : mealConfidence(meal.items),
       modifiers: meal.modifiers?.length ? meal.modifiers : null,
@@ -425,6 +427,7 @@ export async function updateMealLog(
       items: edit.items,
       calories: totals.calories,
       protein_g: totals.protein_g,
+      nutrients: storedNutrients(edit.items),
       source,
       confidence: source === "manual" ? null : mealConfidence(edit.items),
       local_date: edit.date,
