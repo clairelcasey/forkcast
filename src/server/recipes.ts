@@ -1,5 +1,10 @@
 import "server-only";
+import { mealItemsSchema } from "@/lib/meals/item-schema";
 import { mealMatchKey } from "@/lib/meals/normalize";
+import {
+  recipeFromSavedMeal,
+  type HomeMealRecipe,
+} from "@/lib/recipes/from-saved-meal";
 import {
   servingMeal,
   storedIngredientsSchema,
@@ -147,4 +152,55 @@ export async function saveRecipe(r: {
   const ids = data as { recipe_id: string; saved_meal_id: string } | null;
   if (!ids) return { ok: false, reason: "not_found" };
   return { ok: true, ...ids };
+}
+
+/**
+ * Home-cooked saved meals (#47) that have no recipe page yet: active, not
+ * linked to a recipe, and every item a "1/N of …" share of a whole recipe.
+ */
+export async function homeMealCandidates(
+  userId: string,
+): Promise<HomeMealRecipe[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("saved_meals")
+    .select("id, name, items")
+    .eq("user_id", userId)
+    .is("recipe_id", null)
+    .is("superseded_by", null)
+    .eq("archived", false);
+  if (error) throw new Error(`saved_meals: ${error.code}`);
+  return (data ?? []).flatMap((m) => {
+    const items = mealItemsSchema.safeParse(m.items);
+    if (!items.success) return [];
+    const r = recipeFromSavedMeal({
+      id: m.id,
+      name: m.name,
+      items: items.data,
+    });
+    return r ? [r] : [];
+  });
+}
+
+/** Adds a recipe page for each candidate; its saved meal is adopted. */
+export async function addHomeMealRecipes(
+  userId: string,
+): Promise<{ added: number; failed: number }> {
+  const candidates = await homeMealCandidates(userId);
+  let added = 0;
+  let failed = 0;
+  for (const c of candidates) {
+    const saved = await saveRecipe({
+      id: null,
+      title: c.title,
+      source_url: null,
+      yield_text: null,
+      servings: c.servings,
+      ingredients: c.ingredients,
+      notes: null,
+    });
+    if (saved.ok) added += 1;
+    else failed += 1;
+  }
+  return { added, failed };
 }

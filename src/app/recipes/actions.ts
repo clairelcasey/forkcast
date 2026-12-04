@@ -5,7 +5,7 @@ import { z } from "zod";
 import { factorLabel, withLighterLine } from "@/lib/recipes/levers";
 import { MAX_INGREDIENTS, MAX_SERVINGS } from "@/lib/recipes/recipe";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { getRecipe, saveRecipe } from "@/server/recipes";
+import { addHomeMealRecipes, getRecipe, saveRecipe } from "@/server/recipes";
 
 const schema = z.object({
   id: z.uuid(),
@@ -85,4 +85,16 @@ export async function saveLighterVersion(
   if (!saved.ok) return { error: "Couldn't save. Try again." };
   refresh();
   return {};
+}
+
+/**
+ * Recipe pages for home-cooked saved meals made before recipes existed
+ * (#47). Plain code from the meals' own entries; runs as the user.
+ */
+export async function addRecipePages(): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+  const { failed } = await addHomeMealRecipes(user.id);
+  refresh();
+  return failed ? { error: "Some meals couldn't be added. Try again." } : {};
 }
