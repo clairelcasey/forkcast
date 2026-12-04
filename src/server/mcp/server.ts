@@ -37,7 +37,7 @@ export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It sto
 Before searching USDA, try find_saved_meals: a meal the user has logged before is logged again with log_saved_meal (portion 0.5 for half, 2 for double), using the numbers it was saved with.
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
-Recipes: to add one, read the link, screenshot or notes the user gives you (store only the title, link, yield and ingredient lines, never the instructions), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe. Log a serving with the recipe's saved_meal_id and log_saved_meal.
+Recipes: to add one, read the link, screenshot or notes the user gives you (store only the title, link, yield and ingredient lines, never the instructions), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
@@ -353,6 +353,14 @@ export function registerTools(server: McpServer) {
           .max(40)
           .optional()
           .describe('A short name to log it by, e.g. "chile tofu".'),
+        image_url: z
+          .string()
+          .trim()
+          .max(1000)
+          .optional()
+          .describe(
+            "The recipe page's main picture (its og:image link), if you read the page. https only. Forkcast stores the link and shows it on the meal; it never fetches the page. Leave out for screenshots and notes.",
+          ),
       }),
       annotations: WRITE,
     },

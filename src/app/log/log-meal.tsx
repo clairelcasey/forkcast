@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ArrowUp, Loader2, Plus, X } from "lucide-react";
 import type { Confidence, ParsedItem } from "@/ai/types";
 import type { FoodEntry } from "@/server/nutrition/types";
@@ -9,6 +10,7 @@ import type { MealItem } from "@/lib/meals/item-schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MealPicture } from "@/components/meal-picture";
 import {
   isLateNight,
   itemMacros,
@@ -99,6 +101,8 @@ export type RecentMeal = {
   protein_g: number;
   items: MealItem[];
   recipeId: string | null;
+  /** Picture URL (upload or the recipe's), issue #31. */
+  picture: string | null;
 };
 
 const newKey = () => crypto.randomUUID();
@@ -646,6 +650,9 @@ export function LogMeal({
                   onClick={() => pickMatch(meal)}
                   className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors hover:bg-accent disabled:opacity-50"
                 >
+                  {meal.picture ? (
+                    <MealPicture src={meal.picture} size="md" />
+                  ) : null}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{meal.name}</span>
                     {meal.nickname || meal.recipeId ? (
@@ -733,7 +740,15 @@ export function LogMeal({
 
       {!draft && !similar && !reading && !showMatches && recent.length > 0 ? (
         <section aria-label="Recent meals">
-          <h2 className="mb-2 text-sm font-medium">Log again</h2>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-medium">Log again</h2>
+            <Link
+              href="/meals"
+              className="-my-3 flex h-11 items-center px-1 text-sm text-muted-foreground underline-offset-4 hover:underline"
+            >
+              Saved meals
+            </Link>
+          </div>
           <ul className="flex flex-wrap gap-2">
             {recent.map((meal) => (
               <li key={meal.id} className="max-w-full">
@@ -742,10 +757,15 @@ export function LogMeal({
                   disabled={pending}
                   onClick={() => relog(meal)}
                   aria-busy={relogging === meal.id}
-                  className="flex h-11 max-w-full items-center gap-1.5 rounded-full border bg-background px-4 text-sm transition-colors hover:bg-accent disabled:opacity-50"
+                  className={cn(
+                    "flex h-11 max-w-full items-center gap-1.5 rounded-full border bg-background px-4 text-sm transition-colors hover:bg-accent disabled:opacity-50",
+                    meal.picture && relogging !== meal.id && "pl-1.5",
+                  )}
                 >
                   {relogging === meal.id ? (
                     <Loader2 className="size-4 shrink-0 animate-spin" />
+                  ) : meal.picture ? (
+                    <MealPicture src={meal.picture} size="sm" />
                   ) : null}
                   <span className="truncate">{meal.name}</span>
                   {meal.recipeId ? <RecipeBadge /> : null}

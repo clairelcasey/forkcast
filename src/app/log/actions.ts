@@ -28,6 +28,7 @@ import {
   searchSavedMeals,
   setNickname,
   versionSavedMeal,
+  withPictures,
 } from "@/server/saved-meals";
 
 export type ParseResponse =
@@ -62,6 +63,8 @@ export type SuggestedMeal = {
   lastUsedAt: string | null;
   items: MealItem[];
   recipeId: string | null;
+  /** Picture URL (upload or the recipe's), issue #31. */
+  picture?: string | null;
 };
 
 /** Fuzzy matches shown while typing, and the bar for "Same as …?". */
@@ -92,7 +95,7 @@ export async function suggestSavedMeals(
     limit: 5,
     minScore: TYPEAHEAD_MIN_SCORE,
   });
-  return matches.map(toSuggested);
+  return withPictures(matches.map(toSuggested));
 }
 
 const textSchema = z.string().trim().min(1).max(500);

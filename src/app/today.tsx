@@ -18,6 +18,8 @@ import { TrainingCard } from "./strava/training-card";
 import { kgToLb } from "@/lib/weight/trend";
 import { WeightCard, type WeightView } from "./weight/weight-card";
 import { suggestedSavedMeals } from "@/server/saved-meals";
+import { picturesForMeals } from "@/server/meal-pictures";
+import { MealPicture } from "@/components/meal-picture";
 import { localDate, remaining, sumMacros } from "@/lib/targets/targets";
 import {
   addDays,
@@ -39,6 +41,7 @@ type MealRow = {
   local_date: string;
   source: string;
   via: string;
+  saved_meal_id: string | null;
 };
 
 // The log box, today's remaining targets and today's meals. Reads cookies, so render it inside
@@ -107,7 +110,7 @@ export async function Today({
     supabase
       .from("meal_logs")
       .select(
-        "id, logged_at, input_text, items, calories, protein_g, local_date, source, via",
+        "id, logged_at, input_text, items, calories, protein_g, local_date, source, via, saved_meal_id",
       )
       .eq("user_id", user.id)
       .eq("local_date", date)
@@ -135,6 +138,12 @@ export async function Today({
 
   const rows = meals ?? [];
   const eaten = sumMacros(rows);
+  // Saved-meal pictures (issue #31) for the chips and the meal list, signed
+  // in one batch.
+  const pictures = await picturesForMeals([
+    ...recent.map((m) => m.id),
+    ...rows.flatMap((r) => (r.saved_meal_id ? [r.saved_meal_id] : [])),
+  ]);
 
   return (
     <MealEditProvider>
@@ -159,6 +168,7 @@ export async function Today({
           protein_g: m.protein_g,
           items: m.items,
           recipeId: m.recipeId,
+          picture: pictures.get(m.id) ?? null,
         }))}
       />
 
@@ -196,7 +206,12 @@ export async function Today({
         </CardContent>
       </Card>
 
-      <MealList meals={rows} timeZone={profile.timezone} isToday={isToday} />
+      <MealList
+        meals={rows}
+        pictures={pictures}
+        timeZone={profile.timezone}
+        isToday={isToday}
+      />
 
       <TrainingCard
         stravaAvailable={stravaConfigured() && !profile.is_demo}
@@ -296,10 +311,12 @@ function RemainingStat({
 
 function MealList({
   meals,
+  pictures,
   timeZone,
   isToday,
 }: {
   meals: MealRow[];
+  pictures: Map<string, string>;
   timeZone: string;
   isToday: boolean;
 }) {
@@ -322,6 +339,9 @@ function MealList({
       <ul className="divide-y rounded-xl border">
         {meals.map((meal) => {
           const name = mealName(meal);
+          const picture = meal.saved_meal_id
+            ? pictures.get(meal.saved_meal_id)
+            : undefined;
           return (
             <li key={meal.id} className="flex items-center gap-3 pr-1">
               <EditMealButton
@@ -337,14 +357,21 @@ function MealList({
                       : "manual",
                 }}
               >
-                <p className="truncate text-sm font-medium">{name}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {time.format(new Date(meal.logged_at))} ·{" "}
-                  {Math.round(Number(meal.calories))} kcal ·{" "}
-                  {round1(Number(meal.protein_g))}g protein
-                  {meal.via === "connector" ? " · from Claude" : null}
-                  {meal.source === "label" ? " · label numbers" : null}
-                </p>
+                <span className="flex items-center gap-3">
+                  {picture ? <MealPicture src={picture} size="md" /> : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {name}
+                    </span>
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      {time.format(new Date(meal.logged_at))} ·{" "}
+                      {Math.round(Number(meal.calories))} kcal ·{" "}
+                      {round1(Number(meal.protein_g))}g protein
+                      {meal.via === "connector" ? " · from Claude" : null}
+                      {meal.source === "label" ? " · label numbers" : null}
+                    </span>
+                  </span>
+                </span>
               </EditMealButton>
               <form action={deleteMealLog.bind(null, meal.id)}>
                 <Button

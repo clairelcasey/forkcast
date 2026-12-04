@@ -439,6 +439,7 @@ export type Database = {
           archived: boolean;
           created_at: string;
           id: string;
+          image_url: string | null;
           ingredients: NonNullable<Json>;
           notes: string | null;
           servings: number;
@@ -453,6 +454,7 @@ export type Database = {
           archived?: boolean;
           created_at?: string;
           id?: string;
+          image_url?: string | null;
           ingredients: NonNullable<Json>;
           notes?: string | null;
           servings: number;
@@ -466,6 +468,7 @@ export type Database = {
           archived?: boolean;
           created_at?: string;
           id?: string;
+          image_url?: string | null;
           ingredients?: NonNullable<Json>;
           notes?: string | null;
           servings?: number;
@@ -491,6 +494,7 @@ export type Database = {
           match_key: string | null;
           name: string;
           nickname: string | null;
+          photo_path: string | null;
           place_id: string | null;
           protein_g: number;
           recipe_id: string | null;
@@ -514,6 +518,7 @@ export type Database = {
           match_key?: string | null;
           name: string;
           nickname?: string | null;
+          photo_path?: string | null;
           place_id?: string | null;
           protein_g?: number;
           recipe_id?: string | null;
@@ -536,6 +541,7 @@ export type Database = {
           match_key?: string | null;
           name?: string;
           nickname?: string | null;
+          photo_path?: string | null;
           place_id?: string | null;
           protein_g?: number;
           recipe_id?: string | null;

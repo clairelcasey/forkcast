@@ -7,6 +7,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/supabase/server";
 import { getRecipe, viewOf } from "@/server/recipes";
+import { pictureSource } from "@/lib/meals/picture";
+import { pictureUrls } from "@/server/meal-pictures";
+import { isDemoUser } from "@/server/demo";
+import { MealPicture } from "@/components/meal-picture";
+import { PictureControl } from "../../meals/picture-control";
 import { ServingsForm } from "../servings-form";
 import { TrimSection } from "../trim-section";
 import { contributors, lighterOptions } from "@/lib/recipes/levers";
@@ -40,6 +45,12 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
   const recipe = await getRecipe(user.id, id);
   if (!recipe) notFound();
   const v = viewOf(recipe);
+  const source = pictureSource({
+    photoPath: recipe.photo_path,
+    recipeImageUrl: recipe.image_url,
+  });
+  const [picture] = await pictureUrls([source]);
+  const demo = await isDemoUser(user.id);
 
   return (
     <>
@@ -67,6 +78,18 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
           ) : null}
         </div>
       </header>
+
+      {picture ? <MealPicture src={picture} size="hero" /> : null}
+      {recipe.saved_meal_id && !demo ? (
+        <div className="-mt-3">
+          <PictureControl
+            savedMealId={recipe.saved_meal_id}
+            mealName={v.title}
+            hasPicture={picture !== null}
+            hasUpload={recipe.photo_path !== null}
+          />
+        </div>
+      ) : null}
 
       <Card>
         <CardContent className="flex flex-col gap-4">
