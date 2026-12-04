@@ -6,6 +6,7 @@ import {
   type StoredIngredient,
 } from "@/lib/recipes/recipe";
 import { recipeView, type RecipeView } from "@/lib/recipes/view";
+import { pictureSource, type PictureSource } from "@/lib/meals/picture";
 import { createClient } from "@/lib/supabase/server";
 
 // Recipes (issue #56). Every query runs as the user under RLS (no service
@@ -19,17 +20,19 @@ export type RecipeSummary = {
   per_serving: { calories: number; protein_g: number } | null;
   saved_meal_id: string | null;
   nickname: string | null;
+  /** Picture source (issue #31): upload or the recipe page's picture. */
+  picture: PictureSource | null;
 };
 
 const COLUMNS =
-  "id, title, source_url, yield_text, servings, ingredients, notes, updated_at";
+  "id, title, source_url, yield_text, servings, ingredients, notes, updated_at, image_url";
 
 async function activeMeals(recipeIds: string[]) {
   if (recipeIds.length === 0) return new Map();
   const supabase = await createClient();
   const { data } = await supabase
     .from("saved_meals")
-    .select("id, recipe_id, nickname, calories, protein_g")
+    .select("id, recipe_id, nickname, calories, protein_g, photo_path")
     .in("recipe_id", recipeIds)
     .is("superseded_by", null)
     .eq("archived", false);
@@ -41,7 +44,7 @@ export async function listRecipes(userId: string): Promise<RecipeSummary[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("recipes")
-    .select("id, title, source_url, servings")
+    .select("id, title, source_url, servings, image_url")
     .eq("user_id", userId)
     .eq("archived", false)
     .order("title");
@@ -59,6 +62,10 @@ export async function listRecipes(userId: string): Promise<RecipeSummary[]> {
         : null,
       saved_meal_id: meal?.id ?? null,
       nickname: meal?.nickname ?? null,
+      picture: pictureSource({
+        photoPath: meal?.photo_path ?? null,
+        recipeImageUrl: r.image_url,
+      }),
     };
   });
 }
@@ -73,6 +80,9 @@ export type StoredRecipe = {
   notes: string | null;
   saved_meal_id: string | null;
   nickname: string | null;
+  image_url: string | null;
+  /** The saved meal's upload, if any (wins over image_url). */
+  photo_path: string | null;
 };
 
 /** One of the user's recipes, or null (not theirs, or its lines don't validate). */
@@ -102,10 +112,30 @@ export async function getRecipe(
     notes: data.notes,
     saved_meal_id: meal?.id ?? null,
     nickname: meal?.nickname ?? null,
+    image_url: data.image_url,
+    photo_path: meal?.photo_path ?? null,
   };
 }
 
 export const viewOf = (r: StoredRecipe): RecipeView => recipeView(r);
+
+/**
+ * Sets the recipe page's picture link (issue #31). Only the link is kept;
+ * Forkcast never fetches recipe pages.
+ */
+export async function setRecipeImageUrl(
+  userId: string,
+  recipeId: string,
+  imageUrl: string,
+): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recipes")
+    .update({ image_url: imageUrl })
+    .eq("id", recipeId)
+    .eq("user_id", userId);
+  if (error) throw new Error(`recipe image: ${error.code}`);
+}
 
 export type SaveRecipeResult =
   | { ok: true; recipe_id: string; saved_meal_id: string }

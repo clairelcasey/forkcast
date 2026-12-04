@@ -4,6 +4,7 @@ import { matchNickname } from "@/lib/meals/modifiers";
 import { mealMatchKey } from "@/lib/meals/normalize";
 import { rankByContext, resolveVersions } from "@/lib/meals/suggest";
 import { createClient } from "@/lib/supabase/server";
+import { picturesForMeals } from "@/server/meal-pictures";
 
 // Saved meals: the cache that lets a repeat meal skip the AI call. Every
 // query runs as the user under RLS (no service role).
@@ -292,4 +293,12 @@ export async function suggestedSavedMeals(
     if (!suggested.some((m) => m.id === meal.id)) suggested.push(meal);
   }
   return suggested;
+}
+
+/** Adds each meal's picture URL (issue #31), or null. */
+export async function withPictures<T extends { id: string }>(
+  meals: T[],
+): Promise<(T & { picture: string | null })[]> {
+  const pictures = await picturesForMeals(meals.map((m) => m.id));
+  return meals.map((m) => ({ ...m, picture: pictures.get(m.id) ?? null }));
 }

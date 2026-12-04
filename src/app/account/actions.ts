@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { isDemoUser } from "@/server/demo";
 import { disconnectStrava } from "@/server/strava";
+import { removeAllPictures } from "@/server/meal-pictures";
 
 export type DeleteState = { error?: string };
 
@@ -31,6 +32,12 @@ export async function deleteAccount(
   if (!user) return { error: "Sign in again to delete your account." };
   if (await isDemoUser(user.id)) {
     return { error: "The demo account can't be deleted." };
+  }
+
+  // Uploaded meal pictures aren't rows, so they don't cascade: remove them
+  // first, and stop if any are left (issue #31).
+  if (!(await removeAllPictures(user.id))) {
+    return { error: "Couldn't delete your meal pictures. Try again." };
   }
 
   // Revoke on Strava's side too (best effort; removes our copy either way).

@@ -11,7 +11,14 @@ import { storedEntry } from "@/lib/connector/log-meal";
 import type { DbClient } from "@/lib/supabase/server";
 import { getFoods, NutritionSearchError } from "@/server/nutrition";
 import type { FoodEntry } from "@/server/nutrition/types";
-import { getRecipe, listRecipes, saveRecipe, viewOf } from "@/server/recipes";
+import {
+  getRecipe,
+  listRecipes,
+  saveRecipe,
+  setRecipeImageUrl,
+  viewOf,
+} from "@/server/recipes";
+import { cleanImageUrl } from "@/lib/meals/picture";
 import { nicknameTaken } from "@/server/saved-meals";
 import { mealMatchKey } from "@/lib/meals/normalize";
 import { ToolError, type ToolAnswer } from "./run-tool";
@@ -19,6 +26,7 @@ import { ToolError, type ToolAnswer } from "./run-tool";
 export type RecipeInput = {
   title: string;
   source_url?: string;
+  image_url?: string;
   yield_text?: string;
   servings: number;
   ingredients: RecipeIngredientInput[];
@@ -51,6 +59,17 @@ async function checkedIngredients(inputs: RecipeIngredientInput[]) {
       "bad_ingredients",
     );
   return built.ingredients;
+}
+
+function imageUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const url = cleanImageUrl(raw);
+  if (!url)
+    throw new ToolError(
+      "The picture link must be an https address.",
+      "bad_image_url",
+    );
+  return url;
 }
 
 function sourceUrl(raw: string | undefined): string | null {
@@ -86,6 +105,7 @@ export async function saveRecipeTool(
   input: RecipeInput & { recipe_id?: string; nickname?: string },
 ): Promise<ToolAnswer> {
   const ingredients = await checkedIngredients(input.ingredients);
+  const picture = imageUrl(input.image_url);
   const existing = input.recipe_id
     ? await getRecipe(userId, input.recipe_id)
     : null;
@@ -125,6 +145,8 @@ export async function saveRecipeTool(
         : "That recipe isn't there. Check list_recipes.",
       saved.reason,
     );
+  // Only the link; Forkcast never fetches it (issue #31).
+  if (picture) await setRecipeImageUrl(userId, saved.recipe_id, picture);
   return getRecipeTool(db, userId, saved.recipe_id, "Saved. ");
 }
 
@@ -141,7 +163,21 @@ export async function listRecipesTool(userId: string): Promise<ToolAnswer> {
         )
         .join("\n")
     : "No recipes yet.";
-  return { data: { recipes }, text };
+  // Picture sources stay in the app.
+  return {
+    data: {
+      recipes: recipes.map((r) => ({
+        recipe_id: r.recipe_id,
+        title: r.title,
+        source_url: r.source_url,
+        servings: r.servings,
+        per_serving: r.per_serving,
+        saved_meal_id: r.saved_meal_id,
+        nickname: r.nickname,
+      })),
+    },
+    text,
+  };
 }
 
 export async function getRecipeTool(

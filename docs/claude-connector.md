@@ -39,7 +39,7 @@ claude.ai.
 | `recent_logs`                | Recent meals, weigh-ins and hand-entered runs, with ids.                                                                       |
 | `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
 | `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |
-| `save_recipe`                | Saves a recipe (link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.                  |
+| `save_recipe`                | Saves a recipe (link, picture link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.    |
 | `list_recipes`, `get_recipe` | Your recipes, with per-serving numbers and the breakdown by ingredient.                                                        |
 | `update_recipe_servings`     | Changes how many servings a recipe makes; earlier logs keep their numbers.                                                     |
 
@@ -89,7 +89,8 @@ title, link, yield and ingredient lines (never the instructions). Ask how many
 servings I split it into, which brands I use, whether amounts are dry or
 cooked, and how much oil or marinade ends up thrown out. search_foods every
 line, show me preview_recipe's table, fix anything I correct, then
-save_recipe. To log a serving, use the recipe's saved meal with
+save_recipe. When you read the recipe page, pass its main picture link
+(og:image) as image_url. To log a serving, use the recipe's saved meal with
 log_saved_meal.
 
 Mistakes: find the entry with recent_logs and remove it with undo_log after I
