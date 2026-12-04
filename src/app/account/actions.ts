@@ -6,11 +6,39 @@ import { isDemoUser } from "@/server/demo";
 import { disconnectStrava } from "@/server/strava";
 import { removeAllPictures } from "@/server/meal-pictures";
 import { refresh } from "next/cache";
+import { summaryText } from "@/lib/meals/backfill";
+import { backfillNutrients } from "@/server/backfill";
 import {
   MAX_FIBER_TARGET_G,
   MIN_FIBER_TARGET_G,
   parseFiberTarget,
 } from "@/lib/meals/fiber";
+
+/**
+ * Fills in fiber (and the other #46 nutrients) on meals looked up before
+ * they were stored (issue #78). Plain code over USDA; runs as the user.
+ */
+export async function fillOlderNutrients(): Promise<{
+  message: string;
+  error?: boolean;
+}> {
+  const user = await getCurrentUser();
+  if (!user) return { message: "Sign in again to continue.", error: true };
+  if (await isDemoUser(user.id)) {
+    return { message: "The demo account's meals already have fiber numbers." };
+  }
+  try {
+    const summary = await backfillNutrients(user.id);
+    refresh();
+    return { message: summaryText(summary) };
+  } catch (err) {
+    console.error("nutrient backfill failed", (err as Error).name);
+    return {
+      message: "Couldn't reach the nutrition database. Try again later.",
+      error: true,
+    };
+  }
+}
 
 /** Sets the daily fiber goal (issue #38). Runs as the user under RLS. */
 export async function setFiberTarget(
