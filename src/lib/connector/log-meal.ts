@@ -110,6 +110,7 @@ export function storedEntry(food: FoodDetail): FoodEntry {
     protein_g: food.protein_g,
     carbs_g: food.carbs_g,
     fat_g: food.fat_g,
+    ...(food.nutrients ? { nutrients: food.nutrients } : {}),
     serving: food.serving,
     kind: food.kind,
   };
@@ -130,6 +131,7 @@ export function searchResult(
     protein_g: food.protein_g,
     carbs_g: food.carbs_g,
     fat_g: food.fat_g,
+    ...food.nutrients,
     label_serving: food.serving
       ? `${food.serving.amount} ${food.serving.unit}${food.serving.label ? ` (${food.serving.label})` : ""}`
       : null,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { foodEntrySchema } from "@/server/nutrition/schema";
+import { itemNutrientsSchema } from "./nutrients";
 
 /** One item of a meal, as saved in meal_logs.items and saved_meals.items. */
 export const mealItemSchema = z.object({
@@ -15,6 +16,11 @@ export const mealItemSchema = z.object({
   food: foodEntrySchema.optional(),
   /** Amount in the food's basis unit (g or ml). */
   amount: z.number().positive().max(3000).optional(),
+  /**
+   * Printed carbs, fat, fiber, … per portion, for label items. Items with a
+   * `food` take these from the entry × amount instead.
+   */
+  nutrients: itemNutrientsSchema.optional(),
   /** Numbers copied from a package label or a chain's published page. */
   label: z
     .object({

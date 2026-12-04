@@ -119,6 +119,28 @@ describe("normalizeUsdaFood", () => {
     expect(normalizeUsdaFood(kjOnly)).toBeNull();
   });
 
+  it("reads fiber, sugars, sodium and saturated fat when present", () => {
+    const full = {
+      ...base,
+      dataType: "Foundation",
+      foodNutrients: [
+        ...base.foodNutrients,
+        { nutrientId: 1079, unitName: "G", value: 2.4 },
+        { nutrientId: 1063, unitName: "G", value: 1.7 },
+        { nutrientId: 1093, unitName: "MG", value: 33 },
+        { nutrientId: 1258, unitName: "G", value: 0.1 },
+        { nutrientId: 1235, unitName: "G" }, // listed without a value
+      ],
+    };
+    expect(normalizeUsdaFood(full)?.nutrients).toEqual({
+      fiber_g: 2.4,
+      sugars_g: 1.7,
+      sodium_mg: 33,
+      sat_fat_g: 0.1,
+    });
+    expect(normalizeUsdaFood(base)?.nutrients).toBeUndefined();
+  });
+
   it("returns null for malformed entries", () => {
     expect(normalizeUsdaFood({ fdcId: "x" })).toBeNull();
   });

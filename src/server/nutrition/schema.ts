@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extraNutrientsSchema } from "@/lib/meals/nutrients";
 import type { FoodEntry } from "./types";
 
 /** Validates a FoodEntry coming back from the client with a saved meal. */
@@ -12,6 +13,7 @@ export const foodEntrySchema: z.ZodType<FoodEntry> = z.object({
   protein_g: z.number().min(0).max(1000),
   carbs_g: z.number().min(0).max(1000).nullable(),
   fat_g: z.number().min(0).max(1000).nullable(),
+  nutrients: extraNutrientsSchema.optional(),
   serving: z
     .object({
       amount: z.number().positive(),

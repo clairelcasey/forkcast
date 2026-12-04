@@ -1,4 +1,5 @@
 import "server-only";
+import { storedNutrients } from "@/lib/meals/nutrients";
 import {
   buildItems,
   displayName,
@@ -125,6 +126,7 @@ export async function saveConnectorMeal(
       items: meal.items,
       calories: totals.calories,
       protein_g: totals.protein_g,
+      nutrients: storedNutrients(meal.items),
       source: meal.source,
       via: "connector",
     })
