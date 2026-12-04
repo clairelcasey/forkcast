@@ -25,6 +25,8 @@ import {
   MAX_DAYS_BACK,
 } from "@/lib/meals/days";
 import { mealItemsSchema } from "@/lib/meals/item-schema";
+import { fiberLabel, itemFiber, itemsFiber } from "@/lib/meals/fiber";
+import type { Nutrients } from "@/lib/meals/nutrients";
 import { localDate } from "@/lib/targets/targets";
 import {
   idbQueue,
@@ -54,6 +56,9 @@ type DraftItem = {
   /** Database entry behind an AI-parsed item; dropped on manual entry. */
   food?: FoodEntry;
   amount?: number;
+  /** Per one portion: printed label numbers, or fiber typed in by hand. */
+  nutrients?: Nutrients;
+  label?: MealItem["label"];
 };
 
 type Draft = {
@@ -89,7 +94,13 @@ type SavedContext = {
 /** What makes two versions of a meal different. */
 const itemsSnapshot = (items: DraftItem[]) =>
   JSON.stringify(
-    items.map((i) => [i.name, i.portion, i.calories, i.protein_g]),
+    items.map((i) => [
+      i.name,
+      i.portion,
+      i.calories,
+      i.protein_g,
+      itemFiber(i) ?? null,
+    ]),
   );
 
 /** A saved meal offered for one-tap re-logging. */
@@ -147,6 +158,8 @@ const toQueuedItems = (items: DraftItem[]): QueuedItem[] =>
     portion: i.portion,
     confidence: i.confidence,
     ...(i.food ? { food: i.food, amount: i.amount } : {}),
+    ...(i.nutrients ? { nutrients: i.nutrients } : {}),
+    ...(i.label ? { label: i.label } : {}),
   }));
 
 /** Snapshot of a card's first items, plus how long it took to appear. */
@@ -944,6 +957,7 @@ function ConfirmCard({
 
   const manual = draft.source === "manual";
   const totals = mealTotals(draft.items);
+  const fiber = fiberLabel(itemsFiber(draft.items));
   const confidence = manual ? null : mealConfidence(draft.items);
   const canSave =
     draft.items.length > 0 &&
@@ -967,15 +981,21 @@ function ConfirmCard({
       ...draft,
       source: "manual",
       note: null,
-      items: draft.items.map((i) => ({
-        ...i,
-        ...itemMacros(i),
-        portion: 1,
-        confidence: null,
-        // Typed numbers no longer come from the database entry.
-        food: undefined,
-        amount: undefined,
-      })),
+      items: draft.items.map((i) => {
+        // Keep the fiber number (portion folded in) as a typed one.
+        const fiber = itemFiber(i);
+        return {
+          ...i,
+          ...itemMacros(i),
+          portion: 1,
+          confidence: null,
+          // Typed numbers no longer come from the database entry or label.
+          food: undefined,
+          amount: undefined,
+          label: undefined,
+          nutrients: fiber === undefined ? undefined : { fiber_g: fiber },
+        };
+      }),
     });
 
   const queueEntry = (
@@ -1116,6 +1136,7 @@ function ConfirmCard({
           <span className="text-muted-foreground">Total</span>
           <span className="font-medium">
             {totals.calories} kcal · {totals.protein_g}g protein
+            {fiber ? ` · ${fiber}` : null}
           </span>
         </p>
 
@@ -1221,6 +1242,7 @@ function ParsedItemRow({
   onRemove: () => void;
 }) {
   const macros = itemMacros(item);
+  const fiber = itemFiber(item);
   return (
     <li className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
@@ -1236,6 +1258,8 @@ function ParsedItemRow({
                 .join(" "),
               `${macros.calories} kcal`,
               `${macros.protein_g}g protein`,
+              // Only where it adds something: most proteins have none.
+              fiber ? `${Math.round(fiber * 10) / 10}g fiber` : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -1316,7 +1340,7 @@ function ManualItem({
           </Button>
         ) : null}
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <NumberField
           id={`${id}-cal`}
           label="Calories"
@@ -1329,22 +1353,42 @@ function ManualItem({
           defaultValue={item.protein_g}
           onChange={(protein_g) => onChange({ protein_g })}
         />
+        <NumberField
+          id={`${id}-fib`}
+          label="Fiber (g)"
+          optional
+          defaultValue={item.nutrients?.fiber_g}
+          onChange={(fiber_g) =>
+            onChange({
+              // Blank means unknown, not zero.
+              nutrients: fiber_g === undefined ? undefined : { fiber_g },
+            })
+          }
+        />
       </div>
     </li>
   );
 }
 
-function NumberField({
-  id,
-  label,
-  defaultValue,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  defaultValue: number;
-  onChange: (value: number) => void;
-}) {
+function NumberField(
+  props: {
+    id: string;
+    label: string;
+  } & (
+    | {
+        optional?: false;
+        defaultValue: number;
+        onChange: (value: number) => void;
+      }
+    | {
+        /** Blank stays unknown (undefined) instead of 0. */
+        optional: true;
+        defaultValue: number | undefined;
+        onChange: (value: number | undefined) => void;
+      }
+  ),
+) {
+  const { id, label, defaultValue } = props;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs text-muted-foreground">
@@ -1354,11 +1398,18 @@ function NumberField({
         id={id}
         type="text"
         inputMode="decimal"
-        placeholder="0"
-        defaultValue={defaultValue ? String(defaultValue) : ""}
+        placeholder={props.optional ? "–" : "0"}
+        defaultValue={
+          defaultValue || (props.optional && defaultValue === 0)
+            ? String(defaultValue)
+            : ""
+        }
         onChange={(e) => {
-          const n = Number(e.target.value.replace(",", "."));
-          onChange(Number.isFinite(n) && n >= 0 ? n : 0);
+          const text = e.target.value.trim();
+          const n = Number(text.replace(",", "."));
+          const valid = Number.isFinite(n) && n >= 0;
+          if (props.optional) props.onChange(text && valid ? n : undefined);
+          else props.onChange(valid ? n : 0);
         }}
         className="tabular-nums"
       />

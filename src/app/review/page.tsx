@@ -42,7 +42,7 @@ async function Review() {
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week",
+      "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
     )
     .eq("user_id", user.id)
     .maybeSingle();
@@ -66,6 +66,7 @@ async function Review() {
       estimatedBaseline: weight.maintenance,
       lossCorrection: weight.lossCorrection,
     },
+    profile.fiber_target_g,
   );
   return <WeeklyReviewCard review={review} />;
 }

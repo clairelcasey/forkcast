@@ -8,6 +8,9 @@ import { getCurrentUser } from "@/lib/supabase/server";
 import { isDemoUser } from "@/server/demo";
 import { SignOutButton } from "../sign-out-button";
 import { DeleteAccount } from "./delete-account";
+import { FiberGoalForm } from "./fiber-goal-form";
+import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_FIBER_TARGET_G } from "@/lib/meals/fiber";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -38,6 +41,12 @@ async function AccountDetails() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const demo = await isDemoUser(user.id);
+  const supabase = await createClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("fiber_target_g")
+    .eq("user_id", user.id)
+    .maybeSingle();
 
   return (
     <>
@@ -64,6 +73,20 @@ async function AccountDetails() {
           <div className="self-start">
             <SignOutButton />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Fiber goal</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            The same every day. {DEFAULT_FIBER_TARGET_G}g is a common goal.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <FiberGoalForm
+            target={profile?.fiber_target_g ?? DEFAULT_FIBER_TARGET_G}
+          />
         </CardContent>
       </Card>
 

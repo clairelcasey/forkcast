@@ -3,6 +3,8 @@
 
 import type { DayChoice } from "@/lib/meals/meal-math";
 import type { FoodEntry } from "@/server/nutrition/types";
+import type { MealItem } from "@/lib/meals/item-schema";
+import type { Nutrients } from "@/lib/meals/nutrients";
 
 export type QueuedItem = {
   name: string;
@@ -14,6 +16,9 @@ export type QueuedItem = {
   /** The nutrition-database entry behind an AI-parsed item. */
   food?: FoodEntry;
   amount?: number;
+  /** Printed label numbers, or fiber typed in by hand (per portion). */
+  nutrients?: Nutrients;
+  label?: MealItem["label"];
 };
 
 export type QueueEntry = {

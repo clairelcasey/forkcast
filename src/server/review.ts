@@ -13,6 +13,7 @@ import {
   type TargetProfile,
 } from "@/lib/targets/day-type";
 import { kgToLb, weightTrend } from "@/lib/weight/trend";
+import { mealFiber } from "@/lib/meals/fiber";
 
 /** Enough weigh-ins before the week ends for the 4-week trend window. */
 const WEIGHT_LOOKBACK_DAYS = 28;
@@ -27,6 +28,7 @@ export async function lastWeekReview(
   today: string,
   profile: TargetProfile,
   adjustments: TargetAdjustments,
+  fiberTarget: number,
 ): Promise<WeeklyReview> {
   const supabase = await createClient();
   const { start, end } = lastWeek(today);
@@ -38,7 +40,7 @@ export async function lastWeekReview(
   const [logs, saved, workouts, weighIns] = await Promise.all([
     supabase
       .from("meal_logs")
-      .select("local_date, calories, protein_g, source")
+      .select("local_date, calories, protein_g, source, nutrients")
       .eq("user_id", userId)
       .gte("local_date", start)
       .lte("local_date", end),
@@ -104,7 +106,9 @@ export async function lastWeekReview(
       calories: Number(l.calories),
       protein_g: Number(l.protein_g),
       source: l.source as "ai" | "cache" | "manual" | "label",
+      fiber: mealFiber(l.nutrients),
     })),
+    fiberTarget,
     targets,
     weightPerWeek: trend
       ? unit === "lb"

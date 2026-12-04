@@ -177,4 +177,49 @@ describe("suggestion", () => {
       "Close to target all week. Keep the same routine.",
     );
   });
+
+  const withFiber = (logs: ReviewLog[], g: number, complete = true) =>
+    logs.map((l) => ({ ...l, fiber: { g, complete } }));
+
+  it("names the fiber gap after protein", () => {
+    expect(tip({ logs: withFiber(daily(5, 2000, 120), 14) })).toBe(
+      "Fiber averaged 14g under the goal. A serving of beans, berries or oats a day would close most of it.",
+    );
+    // Protein comes first.
+    expect(tip({ logs: withFiber(daily(5, 2000, 100), 14) })).toMatch(
+      /^Protein/,
+    );
+  });
+
+  it("skips the fiber tip when many meals lacked fiber numbers", () => {
+    expect(tip({ logs: withFiber(daily(5, 2000, 120), 14, false) })).toMatch(
+      /Close to target/,
+    );
+  });
+});
+
+describe("fiber", () => {
+  it("averages fiber over days with fiber numbers, against the goal", () => {
+    const logs: ReviewLog[] = [
+      ...daily(2, 1000, 60).map((l) => ({
+        ...l,
+        fiber: { g: 10, complete: true },
+      })),
+      // A second meal on day one: 10 + 6 = 16.
+      { ...daily(1, 500, 20)[0], fiber: { g: 6, complete: true } },
+      // A day with no fiber numbers is left out of the average.
+      { ...daily(3, 900, 50)[2] },
+    ];
+    const r = weeklyReview(input({ logs, fiberTarget: 30 }));
+    expect(r.fiber).toEqual({ average: 13, target: 30, complete: 0.75 });
+  });
+
+  it("is null without any fiber numbers, with the default goal otherwise", () => {
+    expect(weeklyReview(input({ logs: daily(3, 900, 50) })).fiber).toBeNull();
+    const logs = daily(1, 900, 50).map((l) => ({
+      ...l,
+      fiber: { g: 20, complete: true },
+    }));
+    expect(weeklyReview(input({ logs })).fiber?.target).toBe(28);
+  });
 });
