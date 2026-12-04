@@ -54,15 +54,28 @@ const labelSchema = z.object({
   fat_g: z.number().min(0).max(250),
 });
 
+/**
+ * A label as stored. Lines carried over from a home-cooked saved meal (#47)
+ * only have per-serving calories and protein: `unit` "serving" (one serving
+ * of the dish) and no carbs or fat.
+ */
+const storedLabelSchema = labelSchema.extend({
+  unit: z.enum(["g", "ml", "serving"]),
+  carbs_g: labelSchema.shape.carbs_g.nullable(),
+  fat_g: labelSchema.shape.fat_g.nullable(),
+});
+
+export type StoredLabel = z.infer<typeof storedLabelSchema>;
+
 export const storedIngredientSchema = z.discriminatedUnion("status", [
   z.object({
     ...lineFields,
     status: z.literal("matched"),
     food: foodEntrySchema.nullable(),
-    label: labelSchema.optional(),
+    label: storedLabelSchema.optional(),
     /** Whole-recipe amount in the entry's unit. */
     amount: z.number().positive().max(MAX_RECIPE_AMOUNT),
-    unit: z.enum(["g", "ml"]),
+    unit: z.enum(["g", "ml", "serving"]),
     /** Share that ends up in the dish (oil left in the pan): 0.05–1. */
     kept: z.number().min(0.05).max(1),
     /** For the whole recipe (amount × kept). */
@@ -178,7 +191,7 @@ const entryPer = (food: FoodEntry) => ({
   fat_g: food.fat_g,
 });
 
-const labelPer = (l: z.infer<typeof labelSchema>) => ({
+const labelPer = (l: StoredLabel) => ({
   amount: l.per,
   calories: l.calories,
   protein_g: l.protein_g,
