@@ -18,7 +18,8 @@ import { cookingLines } from "@/lib/recipes/cooking";
 import type { StoredIngredient } from "@/lib/recipes/recipe";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { missingMeasures } from "@/server/recipe-measures";
-import { IngredientList } from "../ingredient-list";
+import { usesUsUnits } from "@/lib/recipes/units";
+import { CookingView } from "../cooking-view";
 
 export const metadata: Metadata = { title: "Recipe" };
 
@@ -75,7 +76,9 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
               rel="noopener noreferrer"
               className="flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:underline"
             >
-              <span className="truncate">{new URL(v.source_url).hostname}</span>
+              <span className="truncate">
+                View original · {new URL(v.source_url).hostname}
+              </span>
               <ExternalLink className="size-3.5 shrink-0" aria-hidden />
               <span className="sr-only">(opens the recipe)</span>
             </a>
@@ -128,18 +131,15 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
         </CardContent>
       </Card>
 
-      <TrimSection
-        recipeId={recipe.id}
-        contributors={contributors(recipe.ingredients, recipe.servings)}
-        options={lighterOptions(recipe.ingredients, recipe.servings)}
-      />
-
       <Suspense
         fallback={<div className="h-64 animate-pulse rounded-xl bg-muted" />}
       >
-        <Ingredients
+        <Cooking
           userId={user.id}
+          recipeId={recipe.id}
           ingredients={recipe.ingredients}
+          steps={recipe.steps}
+          sourceUrl={v.source_url}
           servings={recipe.servings}
           wholeCalories={v.whole_recipe.calories}
         />
@@ -153,22 +153,34 @@ async function Recipe({ params }: { params: Promise<{ id: string }> }) {
           <p className="text-sm whitespace-pre-line">{v.notes}</p>
         </section>
       ) : null}
+
+      <TrimSection
+        recipeId={recipe.id}
+        contributors={contributors(recipe.ingredients, recipe.servings)}
+        options={lighterOptions(recipe.ingredients, recipe.servings)}
+      />
     </>
   );
 }
 
 /**
- * The ingredient list in the user's units (#74). Its own Suspense boundary:
- * older recipes look their household measures up in USDA first.
+ * Ingredients and steps in the user's units (#74). Its own Suspense
+ * boundary: older recipes look their household measures up in USDA first.
  */
-async function Ingredients({
+async function Cooking({
   userId,
+  recipeId,
   ingredients,
+  steps,
+  sourceUrl,
   servings,
   wholeCalories,
 }: {
   userId: string;
+  recipeId: string;
   ingredients: StoredIngredient[];
+  steps: string[];
+  sourceUrl: string | null;
   servings: number;
   wholeCalories: number;
 }) {
@@ -181,9 +193,14 @@ async function Ingredients({
       .maybeSingle(),
     missingMeasures(ingredients),
   ]);
+  const lines = cookingLines(ingredients, fetched);
   return (
-    <IngredientList
-      lines={cookingLines(ingredients, fetched)}
+    <CookingView
+      recipeId={recipeId}
+      lines={lines}
+      steps={steps}
+      sourceUrl={sourceUrl}
+      bareDegreesAreF={usesUsUnits(lines.map((l) => l.text))}
       servings={servings}
       wholeCalories={wholeCalories}
       initialUnits={

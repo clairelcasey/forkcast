@@ -3,6 +3,7 @@ import type { FoodPortion } from "@/server/nutrition/types";
 import {
   convertLengths,
   convertStep,
+  convertStepAmounts,
   convertTemperatures,
   displayLine,
   fahrenheitToCelsius,
@@ -367,6 +368,67 @@ describe("convertStep and usesUsUnits", () => {
     expect(usesUsUnits(["1 (14-oz) can tomatoes"])).toBe(true);
     expect(usesUsUnits(["200 g flour", "a pinch of salt", "2 eggs"])).toBe(
       false,
+    );
+  });
+});
+
+describe("amounts in steps", () => {
+  const ingredients = [
+    { text: "4 tbsp unsalted butter", portions: BUTTER },
+    { text: "1 ½ cups all-purpose flour", portions: FLOUR },
+    { text: "1 cup brown sugar", portions: SUGAR },
+  ];
+  const metricStep = { preference: "metric" as const, ingredients };
+
+  it("converts amounts using the ingredient they mention", () => {
+    expect(
+      convertStepAmounts("Whisk in 2 tablespoons of the butter.", metricStep),
+    ).toBe("Whisk in 28 g (2 tbsp) of the butter.");
+    expect(convertStepAmounts("Add ½ cup flour and stir.", metricStep)).toBe(
+      "Add 63 g (½ cup) flour and stir.",
+    );
+  });
+
+  it("keeps volumes in ml without a matching ingredient", () => {
+    expect(convertStepAmounts("Add 1 cup water.", metricStep)).toBe(
+      "Add 235 ml (1 cup) water.",
+    );
+    expect(convertStepAmounts("Add 1 cup sugar.", metricStep)).toBe(
+      "Add 235 ml (1 cup) sugar.",
+    );
+  });
+
+  it("converts weights and ranges, and scales with the batch", () => {
+    expect(convertStepAmounts("Add 8 oz pasta.", metricStep)).toBe(
+      "Add 225 g (8 oz) pasta.",
+    );
+    expect(
+      convertStepAmounts("Add 2 to 3 tablespoons butter.", {
+        ...metricStep,
+        factor: 2,
+      }),
+    ).toBe("Add 57–85 g (4–6 tbsp) butter.");
+    expect(
+      convertStepAmounts("Add 2 tablespoons butter.", {
+        ...metricStep,
+        preference: "original",
+      }),
+    ).toBe("Add 2 tbsp (28 g) butter.");
+  });
+
+  it("leaves times, counts and temperatures alone", () => {
+    const step = "Bake 25 to 30 minutes with 2 large eggs at 350 degrees.";
+    expect(convertStepAmounts(step, metricStep)).toBe(step);
+  });
+
+  it("converts a whole step", () => {
+    expect(
+      convertStep(
+        "Melt 2 tbsp butter in a 10-inch skillet, then bake at 400°F.",
+        metricStep,
+      ),
+    ).toBe(
+      "Melt 28 g (2 tbsp) butter in a 25 cm (10-inch) skillet, then bake at 200 °C (400 °F).",
     );
   });
 });

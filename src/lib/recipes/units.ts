@@ -447,7 +447,22 @@ export function displayLine(
     };
   }
 
-  const { unit } = parsed;
+  return {
+    amount: measuredAmount(qty, parsed.unit, options, parsed.rest),
+    rest: parsed.rest,
+  };
+}
+
+/**
+ * A measured amount in the preferred units. `words` (the ingredient's name)
+ * picks between household measures that disagree.
+ */
+function measuredAmount(
+  qty: Quantity,
+  unit: Unit,
+  options: DisplayOptions,
+  words: string,
+): AmountDisplay {
   const original = isMetric(unit)
     ? formatAsWritten(qty, unit)
     : formatOriginal(qty, unit);
@@ -460,7 +475,7 @@ export function displayLine(
     grams = scaleQty(qty, G[unit]);
     metric = formatMetric(grams, "g");
   } else if (isVolume(unit)) {
-    const perUnit = gramsPerUnit(unit, options.portions ?? [], parsed.rest);
+    const perUnit = gramsPerUnit(unit, options.portions ?? [], words);
     if (perUnit !== null) grams = scaleQty(qty, perUnit);
     metric =
       grams && options.volumesAs !== "ml"
@@ -468,24 +483,17 @@ export function displayLine(
         : formatMetric(scaleQty(qty, ML[unit]), "ml");
   }
 
-  if (isMetric(unit) || metric === null) {
-    return {
-      amount: { primary: original, secondary: null },
-      rest: parsed.rest,
-    };
-  }
+  if (isMetric(unit) || metric === null)
+    return { primary: original, secondary: null };
 
   // Spoonfuls of salt or baking soda are below scale precision: keep the
   // spoon first and show grams only when a measure gives them.
   const tiny = unit === "tsp" || (grams !== null && grams.max < BELOW_SCALE_G);
   if (options.preference === "original" || tiny) {
     const secondary = tiny ? (grams ? formatTinyGrams(grams) : null) : metric;
-    return { amount: { primary: original, secondary }, rest: parsed.rest };
+    return { primary: original, secondary };
   }
-  return {
-    amount: { primary: metric, secondary: original },
-    rest: parsed.rest,
-  };
+  return { primary: metric, secondary: original };
 }
 
 /** Small weights with one decimal under 10 g: "2.8 g". */
@@ -566,9 +574,98 @@ export function convertLengths(text: string, options: StepOptions): string {
   });
 }
 
-/** Temperatures and pan sizes in one step, converted. */
-export function convertStep(text: string, options: StepOptions): string {
-  return convertLengths(convertTemperatures(text, options), options);
+// ---------------------------------------------------------------------------
+// Ingredient amounts in step text
+
+/** The recipe's ingredient lines, for amounts mentioned in steps. */
+export type StepIngredient = {
+  text: string;
+  portions: readonly FoodPortion[];
+};
+
+const UNIT_ALTERNATION = ALIASES.filter(
+  ([, unit]) => unit !== "pinch" && unit !== "dash",
+)
+  .map(([alias]) => escape(alias))
+  .join("|");
+
+const STEP_AMOUNT_RE = new RegExp(
+  `(?<![\\w./])(${NUMBER})(?:\\s*(?:-|–|—|to)\\s*(${NUMBER}))?\\s*(${UNIT_ALTERNATION})(?![a-z])`,
+  "gi",
+);
+
+/**
+ * The ingredient a step amount is about: the line sharing the most words
+ * with the text that follows it ("2 tablespoons of the butter"). None when
+ * nothing matches, so a volume then stays a volume.
+ */
+function ingredientAfter(
+  following: string,
+  ingredients: readonly StepIngredient[],
+): StepIngredient | null {
+  const words = new Set(FOOD_WORDS(following).slice(0, 5));
+  let best: StepIngredient | null = null;
+  let bestScore = 0;
+  for (const ing of ingredients) {
+    const parsed = parseLine(ing.text);
+    const score = FOOD_WORDS(parsed.rest).filter((w) => words.has(w)).length;
+    if (score > bestScore) {
+      best = ing;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export type StepAmountOptions = StepOptions & {
+  /** Batch scale; amounts in steps scale like the ingredients. */
+  factor?: number;
+  ingredients?: readonly StepIngredient[];
+  volumesAs?: "g" | "ml";
+};
+
+/** "Whisk in 2 tablespoons butter" → "Whisk in 28 g (2 tbsp) butter". */
+export function convertStepAmounts(
+  text: string,
+  options: StepAmountOptions,
+): string {
+  return text.replace(
+    STEP_AMOUNT_RE,
+    (match, a: string, b: string | undefined, unitText: string, offset) => {
+      const min = parseNumber(a);
+      const max = b ? parseNumber(b) : min;
+      const unit = readUnit(unitText);
+      if (min === null || max === null || max < min || min <= 0 || !unit)
+        return match;
+      const following = text.slice(
+        offset + match.length,
+        offset + match.length + 60,
+      );
+      const ingredient = ingredientAfter(following, options.ingredients ?? []);
+      const factor = options.factor ?? 1;
+      const amount = measuredAmount(
+        { min: min * factor, max: max * factor },
+        unit.unit,
+        {
+          preference: options.preference,
+          portions: ingredient?.portions ?? [],
+          volumesAs: options.volumesAs,
+        },
+        following,
+      );
+      return amount.secondary
+        ? `${amount.primary} (${amount.secondary})`
+        : amount.primary;
+    },
+  );
+}
+
+/** Amounts, temperatures and pan sizes in one step, converted. */
+export function convertStep(text: string, options: StepAmountOptions): string {
+  return convertLengths(
+    convertTemperatures(convertStepAmounts(text, options), options),
+    options,
+  );
 }
 
 /** True when lines use US units (cups, spoons, oz, lb), for bareDegreesAreF. */
