@@ -10,7 +10,9 @@ import {
   servingMeal,
   servingQuantity,
   servingsFromYield,
+  recipeStepsSchema,
   storedIngredientsSchema,
+  storedSteps,
   type RecipeIngredientInput,
 } from "./recipe";
 
@@ -94,6 +96,19 @@ describe("buildIngredients", () => {
       carbs_g: 144.9,
       fat_g: 56.5,
     });
+  });
+
+  it("keeps household measures for display without changing the numbers", () => {
+    const measures = new Map([["usda:2", [{ label: "1 tbsp", grams: 13.5 }]]]);
+    const r = buildIngredients(tofuBowl, foods, measures);
+    if (!r.ok) throw new Error(r.problems.join());
+    const stored = storedIngredientsSchema.parse(r.ingredients);
+    expect(stored[1]).toMatchObject({
+      portions: [{ label: "1 tbsp", grams: 13.5 }],
+      calories: 179,
+    });
+    expect(stored[0]).not.toHaveProperty("portions");
+    expect(recipeTotals(stored).calories).toBe(1371);
   });
 
   it("refuses lines without a USDA entry instead of guessing", () => {
@@ -243,5 +258,44 @@ describe("yield and links", () => {
     expect(cleanSourceUrl("http://example.com/r")).toBeNull();
     expect(cleanSourceUrl("javascript:alert(1)")).toBeNull();
     expect(cleanSourceUrl("https://user:pw@example.com/")).toBeNull();
+  });
+});
+
+describe("steps", () => {
+  it("keeps steps as written, without their numbers", () => {
+    expect(
+      recipeStepsSchema.parse([
+        "1. Heat the oven to 400°F.",
+        "Step 2: Toss the tofu with oil.",
+        "3) Roast 25 minutes.",
+        "  Serve.  ",
+      ]),
+    ).toEqual([
+      "Heat the oven to 400°F.",
+      "Toss the tofu with oil.",
+      "Roast 25 minutes.",
+      "Serve.",
+    ]);
+  });
+
+  it("keeps numbers that start a step's text", () => {
+    expect(recipeStepsSchema.parse(["2 cups of the broth go in now."])).toEqual(
+      ["2 cups of the broth go in now."],
+    );
+  });
+
+  it("refuses too many or too long", () => {
+    expect(recipeStepsSchema.safeParse(Array(61).fill("Stir.")).success).toBe(
+      false,
+    );
+    expect(
+      recipeStepsSchema.safeParse(Array(30).fill("é".repeat(1000))).success,
+    ).toBe(false);
+  });
+
+  it("reads stored steps leniently", () => {
+    expect(storedSteps(null)).toEqual([]);
+    expect(storedSteps(["Stir."])).toEqual(["Stir."]);
+    expect(storedSteps("not a list")).toEqual([]);
   });
 });

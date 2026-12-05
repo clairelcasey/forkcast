@@ -69,4 +69,24 @@ describe("recipeView", () => {
       "(preview, not saved)",
     );
   });
+
+  it("lists steps when there are some", () => {
+    expect(view.steps).toEqual([]);
+    expect(recipeText(view)).not.toContain("Steps:");
+    const withSteps = recipeView({
+      id: "r1",
+      title: "Oily thing",
+      source_url: "https://example.com/r",
+      yield_text: null,
+      servings: 2,
+      ingredients,
+      notes: null,
+      steps: ["Heat the oil.", "Add the salt."],
+      saved_meal_id: "m1",
+      nickname: null,
+    });
+    expect(recipeText(withSteps)).toContain(
+      "Steps:\n1. Heat the oil.\n2. Add the salt.",
+    );
+  });
 });

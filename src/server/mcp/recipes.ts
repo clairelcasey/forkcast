@@ -2,6 +2,7 @@ import "server-only";
 import {
   buildIngredients,
   cleanSourceUrl,
+  recipeStepsSchema,
   usdaId,
   type RecipeIngredientInput,
 } from "@/lib/recipes/recipe";
@@ -31,7 +32,21 @@ export type RecipeInput = {
   servings: number;
   ingredients: RecipeIngredientInput[];
   notes?: string;
+  /** Cooking steps as written (#74); undefined keeps the saved ones. */
+  steps?: string[];
 };
+
+/** Steps cleaned up (numbering removed) and checked against the limits. */
+function checkedSteps(raw: string[] | undefined): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const parsed = recipeStepsSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new ToolError(
+      "The steps are too long to save. Shorten them or leave them out.",
+      "bad_steps",
+    );
+  return parsed.data;
+}
 
 /** Looks every entry up again in USDA and computes the lines (rule 5). */
 async function checkedIngredients(inputs: RecipeIngredientInput[]) {
@@ -48,11 +63,18 @@ async function checkedIngredients(inputs: RecipeIngredientInput[]) {
         throw err;
       })
     : [];
-  // Household measures aren't stored with the recipe.
   const foods = new Map<string, FoodEntry>(
     details.map((d) => [`${d.provider}:${d.providerId}`, storedEntry(d)]),
   );
-  const built = buildIngredients(inputs, foods);
+  // Household measures are kept per line for showing grams (#74), never
+  // for the numbers.
+  const portions = new Map(
+    details.map((d) => [
+      `${d.provider}:${d.providerId}`,
+      d.portions.map((p) => ({ label: p.label.slice(0, 120), grams: p.grams })),
+    ]),
+  );
+  const built = buildIngredients(inputs, foods, portions);
   if (!built.ok)
     throw new ToolError(
       `Nothing was saved. ${built.problems.join(" ")}`,
@@ -93,6 +115,7 @@ export async function previewRecipeTool(
     servings: input.servings,
     ingredients,
     notes: input.notes ?? null,
+    steps: checkedSteps(input.steps),
     saved_meal_id: null,
     nickname: null,
   });
@@ -105,6 +128,7 @@ export async function saveRecipeTool(
   input: RecipeInput & { recipe_id?: string; nickname?: string },
 ): Promise<ToolAnswer> {
   const ingredients = await checkedIngredients(input.ingredients);
+  const steps = checkedSteps(input.steps);
   const picture = imageUrl(input.image_url);
   const existing = input.recipe_id
     ? await getRecipe(userId, input.recipe_id)
@@ -137,6 +161,7 @@ export async function saveRecipeTool(
     ingredients,
     notes: input.notes ?? null,
     nickname: input.nickname,
+    steps,
   });
   if (!saved.ok)
     throw new ToolError(

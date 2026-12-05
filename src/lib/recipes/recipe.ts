@@ -1,15 +1,16 @@
 // Recipes (issue #56): whole-recipe ingredients → stored per-line numbers and
 // a per-serving saved meal. Plain code; every number comes from a USDA entry
-// (or printed label numbers) × amount (CLAUDE.md rule 5). Only the link,
-// title, yield, ingredient lines and the user's notes are stored, never the
-// recipe's instructions.
+// (or printed label numbers) × amount (CLAUDE.md rule 5). Stored: the link,
+// title, yield, ingredient lines, the user's notes and, from #74, the cooking
+// steps, kept privately for the user's own cooking view (RLS; never in the
+// demo account, seed data or the repo).
 
 import { z } from "zod";
 import { labelProblem } from "@/lib/connector/label";
 import type { MealItem } from "@/lib/meals/item-schema";
 import { mealTotals } from "@/lib/meals/meal-math";
 import { foodEntrySchema } from "@/server/nutrition/schema";
-import type { FoodEntry } from "@/server/nutrition/types";
+import type { FoodEntry, FoodPortion } from "@/server/nutrition/types";
 
 export const MAX_INGREDIENTS = 30;
 /** A saved meal holds at most 20 items. */
@@ -25,6 +26,34 @@ const SKIPPABLE =
   /\b(salt|water|ice|black pepper|pepper to taste|to taste|optional|for serving|garnish)\b/i;
 
 export const isSkippable = (line: string) => SKIPPABLE.test(line);
+
+// ---------------------------------------------------------------------------
+// Steps (recipes.steps jsonb, #74): one string per step, as written
+
+export const MAX_STEPS = 60;
+export const MAX_STEP_LENGTH = 1500;
+/** Under the column's 30,000-byte check (Postgres adds a space per step). */
+export const MAX_STEPS_BYTES = 29000;
+
+/** "1. Heat the oven" → "Heat the oven": the app numbers steps itself. */
+const stripNumber = (step: string) =>
+  step.replace(/^\s*(?:step\s*)?\d{1,2}\s*[.):-]\s+/i, "").trim();
+
+export const recipeStepsSchema = z
+  .array(z.string().trim().min(1).max(MAX_STEP_LENGTH).transform(stripNumber))
+  .max(MAX_STEPS)
+  .transform((steps) => steps.filter((s) => s.length > 0))
+  .refine(
+    (steps) =>
+      new TextEncoder().encode(JSON.stringify(steps)).length <= MAX_STEPS_BYTES,
+    { message: "The steps are too long to save." },
+  );
+
+/** Stored steps, or none when missing, empty or malformed. */
+export function storedSteps(raw: unknown): string[] {
+  const parsed = recipeStepsSchema.safeParse(raw ?? []);
+  return parsed.success ? parsed.data : [];
+}
 
 // ---------------------------------------------------------------------------
 // Stored ingredients (recipes.ingredients jsonb)
@@ -67,12 +96,28 @@ const storedLabelSchema = labelSchema.extend({
 
 export type StoredLabel = z.infer<typeof storedLabelSchema>;
 
+/** USDA household measures ("1 tbsp" = 13.5 g), for showing grams (#74). */
+export const MAX_PORTIONS = 20;
+const portionsSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1).max(120),
+      grams: z.number().positive().max(10000),
+    }),
+  )
+  .max(MAX_PORTIONS);
+
 export const storedIngredientSchema = z.discriminatedUnion("status", [
   z.object({
     ...lineFields,
     status: z.literal("matched"),
     food: foodEntrySchema.nullable(),
     label: storedLabelSchema.optional(),
+    /**
+     * The entry's household measures, for showing the line in grams only;
+     * never used for the numbers. Missing on recipes saved before #74.
+     */
+    portions: portionsSchema.optional(),
     /** Whole-recipe amount in the entry's unit. */
     amount: z.number().positive().max(MAX_RECIPE_AMOUNT),
     unit: z.enum(["g", "ml", "serving"]),
@@ -208,6 +253,8 @@ const labelPer = (l: StoredLabel) => ({
 export function buildIngredients(
   inputs: RecipeIngredientInput[],
   foods: Map<string, FoodEntry>,
+  /** Household measures by the same keys, kept for display (#74). */
+  portions: Map<string, FoodPortion[]> = new Map(),
 ):
   | { ok: true; ingredients: StoredIngredient[] }
   | { ok: false; problems: string[] } {
@@ -299,11 +346,13 @@ export function buildIngredients(
       );
       continue;
     }
+    const measures = portions.get(input.food_id!) ?? [];
     ingredients.push({
       line: input.line,
       name,
       status: "matched",
       food,
+      ...(measures.length ? { portions: measures.slice(0, MAX_PORTIONS) } : {}),
       amount: round1(input.amount),
       unit: input.unit,
       kept: input.kept,
