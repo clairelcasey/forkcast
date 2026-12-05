@@ -6,6 +6,8 @@ import { labelItemSchema } from "@/lib/connector/label";
 import {
   MAX_INGREDIENTS,
   MAX_SERVINGS,
+  MAX_STEP_LENGTH,
+  MAX_STEPS,
   recipeIngredientInputSchema,
 } from "@/lib/recipes/recipe";
 import {
@@ -37,7 +39,7 @@ export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It sto
 Before searching USDA, try find_saved_meals: a meal the user has logged before is logged again with log_saved_meal (portion 0.5 for half, 2 for double), using the numbers it was saved with.
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
-Recipes: to add one, read the link, screenshot or notes the user gives you (store only the title, link, yield and ingredient lines, never the instructions), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
+Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
@@ -320,7 +322,14 @@ export function registerTools(server: McpServer) {
       .max(1000)
       .optional()
       .describe(
-        "The user's own notes (changes they make). Never the recipe's instructions.",
+        "The user's own notes (changes they make), not the recipe's steps.",
+      ),
+    steps: z
+      .array(z.string().trim().min(1).max(MAX_STEP_LENGTH))
+      .max(MAX_STEPS)
+      .optional()
+      .describe(
+        "The recipe's cooking steps, one per entry, in order and as written (amounts, temperatures and pan sizes in the recipe's own units; Forkcast converts them for the user). Kept privately for the user's cooking view, next to the recipe link. Leave out on an update to keep the saved steps; [] removes them.",
       ),
   };
 

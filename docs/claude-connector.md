@@ -84,8 +84,10 @@ side). For chains, use their published nutrition. For a menu photo or link
 from an independent spot, read only what's there; if it's unreadable, ask for
 a better photo or the link instead of guessing dishes.
 
-Recipes: when I share a recipe link, screenshot or notes, keep only the
-title, link, yield and ingredient lines (never the instructions). Ask how many
+Recipes: when I share a recipe link, screenshot or notes, keep the title,
+link, yield, the ingredient lines exactly as written, and the cooking steps as
+written, one per entry (Forkcast keeps them privately and converts units for
+my kitchen scale; don't convert them yourself). Ask how many
 servings I split it into, which brands I use, whether amounts are dry or
 cooked, and how much oil or marinade ends up thrown out. search_foods every
 line, show me preview_recipe's table, fix anything I correct, then

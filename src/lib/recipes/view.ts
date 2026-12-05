@@ -26,6 +26,8 @@ export type RecipeView = {
   whole_recipe: ReturnType<typeof recipeTotals>;
   ingredients: RecipeLine[];
   notes: string | null;
+  /** Cooking steps as written (#74); empty when none were saved. */
+  steps: string[];
   /** The saved meal to log a serving with (log_saved_meal). */
   saved_meal_id: string | null;
   nickname: string | null;
@@ -67,6 +69,7 @@ export function recipeView(r: {
   servings: number;
   ingredients: StoredIngredient[];
   notes: string | null;
+  steps?: string[];
   saved_meal_id: string | null;
   nickname: string | null;
 }): RecipeView {
@@ -81,6 +84,7 @@ export function recipeView(r: {
     whole_recipe: recipeTotals(r.ingredients),
     ingredients: recipeLines(r.ingredients),
     notes: r.notes,
+    steps: r.steps ?? [],
     saved_meal_id: r.saved_meal_id,
     nickname: r.nickname,
   };
@@ -109,5 +113,8 @@ export function recipeText(v: RecipeView): string {
     "Ingredients (whole recipe):",
     ...lines,
     ...(v.notes ? [`Notes: ${v.notes}`] : []),
+    ...(v.steps.length
+      ? ["Steps:", ...v.steps.map((step, i) => `${i + 1}. ${step}`)]
+      : []),
   ].join("\n");
 }
