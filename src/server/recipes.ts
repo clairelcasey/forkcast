@@ -8,6 +8,7 @@ import {
 import {
   servingMeal,
   storedIngredientsSchema,
+  storedSteps,
   type StoredIngredient,
 } from "@/lib/recipes/recipe";
 import { recipeView, type RecipeView } from "@/lib/recipes/view";
@@ -30,7 +31,7 @@ export type RecipeSummary = {
 };
 
 const COLUMNS =
-  "id, title, source_url, yield_text, servings, ingredients, notes, updated_at, image_url";
+  "id, title, source_url, yield_text, servings, ingredients, notes, steps, updated_at, image_url";
 
 async function activeMeals(recipeIds: string[]) {
   if (recipeIds.length === 0) return new Map();
@@ -88,6 +89,8 @@ export type StoredRecipe = {
   servings: number;
   ingredients: StoredIngredient[];
   notes: string | null;
+  /** Cooking steps (#74), private to the user; empty when none. */
+  steps: string[];
   saved_meal_id: string | null;
   nickname: string | null;
   image_url: string | null;
@@ -120,6 +123,7 @@ export async function getRecipe(
     servings: Number(data.servings),
     ingredients: ingredients.data,
     notes: data.notes,
+    steps: storedSteps(data.steps),
     saved_meal_id: meal?.id ?? null,
     nickname: meal?.nickname ?? null,
     image_url: data.image_url,
@@ -164,6 +168,8 @@ export async function saveRecipe(r: {
   ingredients: StoredIngredient[];
   notes: string | null;
   nickname?: string;
+  /** Undefined keeps the recipe's current steps; [] clears them. */
+  steps?: string[];
 }): Promise<SaveRecipeResult> {
   const serving = servingMeal(r.ingredients, r.servings);
   const supabase = await createClient();
@@ -180,6 +186,7 @@ export async function saveRecipe(r: {
     p_items: serving.items,
     p_calories: serving.calories,
     p_protein_g: serving.protein_g,
+    ...(r.steps ? { p_steps: r.steps } : {}),
   });
   // 23505: another active saved meal already has this name or nickname.
   if (error?.code === "23505") return { ok: false, reason: "name_taken" };

@@ -1,8 +1,9 @@
 // Recipes (issue #56): whole-recipe ingredients → stored per-line numbers and
 // a per-serving saved meal. Plain code; every number comes from a USDA entry
-// (or printed label numbers) × amount (CLAUDE.md rule 5). Only the link,
-// title, yield, ingredient lines and the user's notes are stored, never the
-// recipe's instructions.
+// (or printed label numbers) × amount (CLAUDE.md rule 5). Stored: the link,
+// title, yield, ingredient lines, the user's notes and, from #74, the cooking
+// steps, kept privately for the user's own cooking view (RLS; never in the
+// demo account, seed data or the repo).
 
 import { z } from "zod";
 import { labelProblem } from "@/lib/connector/label";
@@ -25,6 +26,34 @@ const SKIPPABLE =
   /\b(salt|water|ice|black pepper|pepper to taste|to taste|optional|for serving|garnish)\b/i;
 
 export const isSkippable = (line: string) => SKIPPABLE.test(line);
+
+// ---------------------------------------------------------------------------
+// Steps (recipes.steps jsonb, #74): one string per step, as written
+
+export const MAX_STEPS = 60;
+export const MAX_STEP_LENGTH = 1500;
+/** Under the column's 30,000-byte check (Postgres adds a space per step). */
+export const MAX_STEPS_BYTES = 29000;
+
+/** "1. Heat the oven" → "Heat the oven": the app numbers steps itself. */
+const stripNumber = (step: string) =>
+  step.replace(/^\s*(?:step\s*)?\d{1,2}\s*[.):-]\s+/i, "").trim();
+
+export const recipeStepsSchema = z
+  .array(z.string().trim().min(1).max(MAX_STEP_LENGTH).transform(stripNumber))
+  .max(MAX_STEPS)
+  .transform((steps) => steps.filter((s) => s.length > 0))
+  .refine(
+    (steps) =>
+      new TextEncoder().encode(JSON.stringify(steps)).length <= MAX_STEPS_BYTES,
+    { message: "The steps are too long to save." },
+  );
+
+/** Stored steps, or none when missing, empty or malformed. */
+export function storedSteps(raw: unknown): string[] {
+  const parsed = recipeStepsSchema.safeParse(raw ?? []);
+  return parsed.success ? parsed.data : [];
+}
 
 // ---------------------------------------------------------------------------
 // Stored ingredients (recipes.ingredients jsonb)

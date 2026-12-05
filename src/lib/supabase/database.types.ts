@@ -453,6 +453,7 @@ export type Database = {
           notes: string | null;
           servings: number;
           source_url: string | null;
+          steps: Json | null;
           title: string;
           updated_at: string;
           user_id: string;
@@ -468,6 +469,7 @@ export type Database = {
           notes?: string | null;
           servings: number;
           source_url?: string | null;
+          steps?: Json | null;
           title: string;
           updated_at?: string;
           user_id?: string;
@@ -482,6 +484,7 @@ export type Database = {
           notes?: string | null;
           servings?: number;
           source_url?: string | null;
+          steps?: Json | null;
           title?: string;
           updated_at?: string;
           user_id?: string;
@@ -734,6 +737,7 @@ export type Database = {
           p_recipe_id: string;
           p_servings: number;
           p_source_url: string;
+          p_steps?: Json;
           p_title: string;
           p_yield_text: string;
         };
