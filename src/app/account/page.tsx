@@ -9,6 +9,7 @@ import { isDemoUser } from "@/server/demo";
 import { SignOutButton } from "../sign-out-button";
 import { DeleteAccount } from "./delete-account";
 import { FiberGoalForm } from "./fiber-goal-form";
+import { FillOlderMeals } from "./fill-older-meals";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_FIBER_TARGET_G } from "@/lib/meals/fiber";
 
@@ -87,6 +88,7 @@ async function AccountDetails() {
           <FiberGoalForm
             target={profile?.fiber_target_g ?? DEFAULT_FIBER_TARGET_G}
           />
+          {demo ? null : <FillOlderMeals />}
         </CardContent>
       </Card>
 
