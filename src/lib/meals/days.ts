@@ -19,6 +19,11 @@ export function earliestDate(today: string): string {
   return addDays(today, -MAX_DAYS_BACK);
 }
 
+/** The home page for a day: "/" for today, "/?day=YYYY-MM-DD" otherwise. */
+export function dayHref(date: string, today: string): string {
+  return date === today ? "/" : `/?day=${date}`;
+}
+
 /** A real calendar date from today back to MAX_DAYS_BACK days ago. */
 export function isLoggableDate(date: unknown, today: string): date is string {
   if (typeof date !== "string" || !DATE_RE.test(date)) return false;
