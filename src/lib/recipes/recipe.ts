@@ -9,7 +9,7 @@ import { labelProblem } from "@/lib/connector/label";
 import type { MealItem } from "@/lib/meals/item-schema";
 import { mealTotals } from "@/lib/meals/meal-math";
 import { foodEntrySchema } from "@/server/nutrition/schema";
-import type { FoodEntry } from "@/server/nutrition/types";
+import type { FoodEntry, FoodPortion } from "@/server/nutrition/types";
 
 export const MAX_INGREDIENTS = 30;
 /** A saved meal holds at most 20 items. */
@@ -67,12 +67,28 @@ const storedLabelSchema = labelSchema.extend({
 
 export type StoredLabel = z.infer<typeof storedLabelSchema>;
 
+/** USDA household measures ("1 tbsp" = 13.5 g), for showing grams (#74). */
+export const MAX_PORTIONS = 20;
+const portionsSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1).max(120),
+      grams: z.number().positive().max(10000),
+    }),
+  )
+  .max(MAX_PORTIONS);
+
 export const storedIngredientSchema = z.discriminatedUnion("status", [
   z.object({
     ...lineFields,
     status: z.literal("matched"),
     food: foodEntrySchema.nullable(),
     label: storedLabelSchema.optional(),
+    /**
+     * The entry's household measures, for showing the line in grams only;
+     * never used for the numbers. Missing on recipes saved before #74.
+     */
+    portions: portionsSchema.optional(),
     /** Whole-recipe amount in the entry's unit. */
     amount: z.number().positive().max(MAX_RECIPE_AMOUNT),
     unit: z.enum(["g", "ml", "serving"]),
@@ -208,6 +224,8 @@ const labelPer = (l: StoredLabel) => ({
 export function buildIngredients(
   inputs: RecipeIngredientInput[],
   foods: Map<string, FoodEntry>,
+  /** Household measures by the same keys, kept for display (#74). */
+  portions: Map<string, FoodPortion[]> = new Map(),
 ):
   | { ok: true; ingredients: StoredIngredient[] }
   | { ok: false; problems: string[] } {
@@ -299,11 +317,13 @@ export function buildIngredients(
       );
       continue;
     }
+    const measures = portions.get(input.food_id!) ?? [];
     ingredients.push({
       line: input.line,
       name,
       status: "matched",
       food,
+      ...(measures.length ? { portions: measures.slice(0, MAX_PORTIONS) } : {}),
       amount: round1(input.amount),
       unit: input.unit,
       kept: input.kept,

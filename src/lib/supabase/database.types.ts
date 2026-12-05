@@ -393,6 +393,7 @@ export type Database = {
           protein_rest_g: number;
           protein_run_g: number;
           protein_strength_g: number;
+          recipe_units: string;
           rest_day_deficit: number;
           timezone: string;
           units: string;
@@ -413,6 +414,7 @@ export type Database = {
           protein_rest_g?: number;
           protein_run_g?: number;
           protein_strength_g?: number;
+          recipe_units?: string;
           rest_day_deficit?: number;
           timezone?: string;
           units?: string;
@@ -432,6 +434,7 @@ export type Database = {
           protein_rest_g?: number;
           protein_run_g?: number;
           protein_strength_g?: number;
+          recipe_units?: string;
           rest_day_deficit?: number;
           timezone?: string;
           units?: string;

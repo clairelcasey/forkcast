@@ -48,11 +48,18 @@ async function checkedIngredients(inputs: RecipeIngredientInput[]) {
         throw err;
       })
     : [];
-  // Household measures aren't stored with the recipe.
   const foods = new Map<string, FoodEntry>(
     details.map((d) => [`${d.provider}:${d.providerId}`, storedEntry(d)]),
   );
-  const built = buildIngredients(inputs, foods);
+  // Household measures are kept per line for showing grams (#74), never
+  // for the numbers.
+  const portions = new Map(
+    details.map((d) => [
+      `${d.provider}:${d.providerId}`,
+      d.portions.map((p) => ({ label: p.label.slice(0, 120), grams: p.grams })),
+    ]),
+  );
+  const built = buildIngredients(inputs, foods, portions);
   if (!built.ok)
     throw new ToolError(
       `Nothing was saved. ${built.problems.join(" ")}`,
