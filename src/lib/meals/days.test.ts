@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   atSameTimeOn,
+  dayHref,
   dayLabel,
   isLoggableDate,
   zonedTime,
@@ -43,6 +44,13 @@ describe("dayLabel", () => {
     expect(dayLabel(TODAY, TODAY)).toBe("Today");
     expect(dayLabel("2026-12-02", TODAY)).toBe("Yesterday");
     expect(dayLabel("2026-11-30", TODAY)).toBe("Mon, Nov 30");
+  });
+});
+
+describe("dayHref", () => {
+  it("links today to the plain home page and other days by date", () => {
+    expect(dayHref(TODAY, TODAY)).toBe("/");
+    expect(dayHref("2026-12-01", TODAY)).toBe("/?day=2026-12-01");
   });
 });
 

@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,12 +28,8 @@ import {
   mealFiber,
   type DayFiber,
 } from "@/lib/meals/fiber";
-import {
-  addDays,
-  dayLabel,
-  isLoggableDate,
-  MAX_DAYS_BACK,
-} from "@/lib/meals/days";
+import { dayLabel, isLoggableDate } from "@/lib/meals/days";
+import { DaySwitch } from "./day-switch";
 import { LogMeal } from "./log/log-meal";
 import { EditMealButton, MealEditProvider } from "./log/meal-edit";
 import { deleteMealLog } from "./meals/actions";
@@ -168,133 +163,92 @@ export async function Today({
           Demo account. All meals, runs and weigh-ins are made up.
         </p>
       ) : null}
-      <DayNav date={date} today={today} />
-      <LogMeal
-        key={date}
-        date={date}
-        today={today}
-        prefill={readLogParam(params.log)}
-        timeZone={profile.timezone}
-        userId={user.id}
-        recent={recent.map((m) => ({
-          id: m.id,
-          name: m.name,
-          nickname: m.nickname,
-          calories: m.calories,
-          protein_g: m.protein_g,
-          items: m.items,
-          recipeId: m.recipeId,
-          picture: pictures.get(m.id) ?? null,
-        }))}
-      />
+      <DaySwitch date={date} today={today}>
+        <LogMeal
+          key={date}
+          date={date}
+          today={today}
+          prefill={readLogParam(params.log)}
+          timeZone={profile.timezone}
+          userId={user.id}
+          recent={recent.map((m) => ({
+            id: m.id,
+            name: m.name,
+            nickname: m.nickname,
+            calories: m.calories,
+            protein_g: m.protein_g,
+            items: m.items,
+            recipeId: m.recipeId,
+            picture: pictures.get(m.id) ?? null,
+          }))}
+        />
 
-      {review ? <WeeklyReviewCard review={review} /> : null}
+        {review ? <WeeklyReviewCard review={review} /> : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{dayLabel(date, today)}</CardTitle>
-          <p className="text-sm text-muted-foreground">{targets.reason}</p>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-4">
-          <RemainingStat
-            label="Protein"
-            target={targets.protein_g}
-            eaten={eaten.protein_g}
-            unit="g"
-          />
-          {targets.calories === null ? (
-            <div>
-              <p className="text-sm text-muted-foreground">Calories</p>
-              <p className="text-2xl font-semibold tabular-nums">
-                {Math.round(eaten.calories)}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                eaten · target after a few weeks of logs
-              </p>
-            </div>
-          ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{dayLabel(date, today)}</CardTitle>
+            <p className="text-sm text-muted-foreground">{targets.reason}</p>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-4">
             <RemainingStat
-              label="Calories"
-              target={targets.calories}
-              eaten={eaten.calories}
+              label="Protein"
+              target={targets.protein_g}
+              eaten={eaten.protein_g}
+              unit="g"
             />
+            {targets.calories === null ? (
+              <div>
+                <p className="text-sm text-muted-foreground">Calories</p>
+                <p className="text-2xl font-semibold tabular-nums">
+                  {Math.round(eaten.calories)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  eaten · target after a few weeks of logs
+                </p>
+              </div>
+            ) : (
+              <RemainingStat
+                label="Calories"
+                target={targets.calories}
+                eaten={eaten.calories}
+              />
+            )}
+            <FiberStat target={profile.fiber_target_g} fiber={fiber} />
+          </CardContent>
+        </Card>
+
+        <MealList
+          meals={rows}
+          pictures={pictures}
+          timeZone={profile.timezone}
+          isToday={isToday}
+        />
+
+        <TrainingCard
+          stravaAvailable={stravaConfigured() && !profile.is_demo}
+          connected={strava.connected}
+          lastSyncedAt={strava.lastSyncedAt}
+          pilatesToday={(pilates ?? []).length > 0}
+          runsToday={(manualRuns ?? []).map((r) => ({
+            id: r.id,
+            distance_m: Number(r.distance_m ?? 0),
+          }))}
+          distanceUnit={profile.units === "metric" ? "km" : "mi"}
+          date={date}
+          isToday={isToday}
+          result={typeof params.strava === "string" ? params.strava : null}
+        />
+
+        <WeightCard
+          view={weightView(
+            weight,
+            profile.units === "metric" ? "kg" : "lb",
+            profile.timezone,
           )}
-          <FiberStat target={profile.fiber_target_g} fiber={fiber} />
-        </CardContent>
-      </Card>
-
-      <MealList
-        meals={rows}
-        pictures={pictures}
-        timeZone={profile.timezone}
-        isToday={isToday}
-      />
-
-      <TrainingCard
-        stravaAvailable={stravaConfigured() && !profile.is_demo}
-        connected={strava.connected}
-        lastSyncedAt={strava.lastSyncedAt}
-        pilatesToday={(pilates ?? []).length > 0}
-        runsToday={(manualRuns ?? []).map((r) => ({
-          id: r.id,
-          distance_m: Number(r.distance_m ?? 0),
-        }))}
-        distanceUnit={profile.units === "metric" ? "km" : "mi"}
-        date={date}
-        isToday={isToday}
-        result={typeof params.strava === "string" ? params.strava : null}
-      />
-
-      <WeightCard
-        view={weightView(
-          weight,
-          profile.units === "metric" ? "kg" : "lb",
-          profile.timezone,
-        )}
-      />
+        />
+      </DaySwitch>
     </MealEditProvider>
-  );
-}
-
-/** ‹ Yesterday › — moves between today and the last week. */
-function DayNav({ date, today }: { date: string; today: string }) {
-  const earliest = addDays(today, -MAX_DAYS_BACK);
-  const href = (d: string) => (d === today ? "/" : `/?day=${d}`);
-  const arrow =
-    "flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent";
-  return (
-    <nav aria-label="Day" className="-my-2 flex items-center justify-between">
-      {date > earliest ? (
-        <Link
-          href={href(addDays(date, -1))}
-          className={arrow}
-          aria-label="Previous day"
-        >
-          <ChevronLeft className="size-5" />
-        </Link>
-      ) : (
-        <span className="size-11" />
-      )}
-      <div className="flex flex-col items-center">
-        <p className="text-sm font-medium">{dayLabel(date, today)}</p>
-        {date !== today ? (
-          <Link href="/" className="text-xs text-muted-foreground underline">
-            Back to today
-          </Link>
-        ) : null}
-      </div>
-      {date < today ? (
-        <Link
-          href={href(addDays(date, 1))}
-          className={arrow}
-          aria-label="Next day"
-        >
-          <ChevronRight className="size-5" />
-        </Link>
-      ) : (
-        <span className="size-11" />
-      )}
-    </nav>
   );
 }
 
@@ -465,14 +419,18 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 export function TodaySkeleton() {
   return (
     <>
+      {/* Same height as the day switch, so nothing jumps when it arrives. */}
+      <div aria-hidden className="-my-2 flex h-11 items-center justify-center">
+        <div className="h-4 w-20 animate-pulse rounded bg-muted" />
+      </div>
       <Input
         aria-label="What did you eat?"
         placeholder="What did you eat?"
         disabled
       />
-      <Card aria-busy="true">
+      <Card aria-busy="true" aria-label="Loading">
         <CardHeader>
-          <CardTitle className="text-base">Today</CardTitle>
+          <div className="h-5 w-24 animate-pulse rounded bg-muted" />
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4">
           {["Protein", "Calories"].map((label) => (
