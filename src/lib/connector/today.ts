@@ -55,7 +55,7 @@ export type TodayView = {
   }[];
 };
 
-const DAY_LABELS: Record<DayType, string> = {
+export const DAY_LABELS: Record<DayType, string> = {
   rest: "Rest day",
   strength: "Pilates or strength day",
   run: "Run day",

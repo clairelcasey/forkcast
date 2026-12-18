@@ -10,12 +10,17 @@ import {
 /**
  * The day's targets from its workouts (plain code, no AI), saved to
  * day_targets when they change. Runs as the user under RLS.
+ *
+ * `save: false` is for reading older days (#86): the saved targets win when
+ * there are some, and nothing is written, so looking at an old day never
+ * replaces its targets with ones from today's settings.
  */
 export async function targetsForDate(
   userId: string,
   date: string,
   profile: TargetProfile,
   adjustments: TargetAdjustments = {},
+  { save = true }: { save?: boolean } = {},
 ): Promise<DayTargets> {
   const supabase = await createClient();
   const [{ data: workouts }, { data: saved }] = await Promise.all([
@@ -42,6 +47,18 @@ export async function targetsForDate(
     profile,
     adjustments,
   );
+
+  if (!save) {
+    return saved
+      ? {
+          ...targets,
+          dayType: saved.day_type as DayTargets["dayType"],
+          protein_g: saved.protein_g,
+          calories: saved.calories,
+          reason: saved.reason ?? targets.reason,
+        }
+      : targets;
+  }
 
   const changed =
     !saved ||

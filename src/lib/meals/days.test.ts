@@ -5,6 +5,7 @@ import {
   dayHref,
   dayLabel,
   isLoggableDate,
+  isReadableDate,
   zonedTime,
 } from "./days";
 
@@ -78,5 +79,17 @@ describe("atSameTimeOn", () => {
   it("is unchanged when already on that date", () => {
     const at = new Date("2026-12-03T15:00:00Z");
     expect(atSameTimeOn(at, "2026-12-03", tz)).toBe(at);
+  });
+});
+
+describe("isReadableDate", () => {
+  it("accepts any real past day", () => {
+    expect(isReadableDate(TODAY, TODAY)).toBe(true);
+    expect(isReadableDate("2026-01-15", TODAY)).toBe(true);
+  });
+  it("refuses future, malformed and very old days", () => {
+    for (const bad of ["2099-01-01", "2026-02-30", "26-01-01", "2019-12-31"]) {
+      expect(isReadableDate(bad, TODAY)).toBe(false);
+    }
   });
 });

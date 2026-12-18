@@ -32,6 +32,21 @@ export function isLoggableDate(date: unknown, today: string): date is string {
   return date <= today && date >= earliestDate(today);
 }
 
+/** Earliest day the connector reads (#86): before any real log. */
+export const EARLIEST_READABLE_DATE = "2020-01-01";
+
+/**
+ * A real date up to today, for reading history (#86). Unlike
+ * isLoggableDate, there's no 7-day window: logging stays within it, but any
+ * past day can be looked at.
+ */
+export function isReadableDate(date: unknown, today: string): date is string {
+  if (typeof date !== "string" || !DATE_RE.test(date)) return false;
+  if (Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return false;
+  if (addDays(date, 0) !== date) return false;
+  return date <= today && date >= EARLIEST_READABLE_DATE;
+}
+
 /** "Today", "Yesterday", or "Mon, Nov 30". */
 export function dayLabel(date: string, today: string): string {
   if (date === today) return "Today";
