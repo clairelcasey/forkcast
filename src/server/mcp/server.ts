@@ -11,6 +11,7 @@ import {
   recipeIngredientInputSchema,
 } from "@/lib/recipes/recipe";
 import {
+  MAX_RECENT_DAYS,
   MAX_SAVED_PORTION,
   MIN_SAVED_PORTION,
   undoSchema,
@@ -40,7 +41,7 @@ Before searching USDA, try find_saved_meals: a meal the user has logged before i
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
-Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
+Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. recent_logs reads past logs for any range of days (up to 92 per call, paging back with more_before) and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 const daySchema = z
@@ -258,17 +259,34 @@ export function registerTools(server: McpServer) {
   server.registerTool(
     "recent_logs",
     {
-      title: "Recent logs",
-      description:
-        "Meals, weigh-ins and hand-entered runs from the last few days, newest first, each with the kind and id undo_log needs.",
+      title: "Log history",
+      description: `Meals, weigh-ins and hand-entered runs for a range of days, newest first, each with the kind and id undo_log needs. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call). Every answer also gives the date of the first meal ever logged. When a range holds more than one answer's worth, it stops at a whole day and gives \`more_before\`: call again with that as \`to\`.`,
       inputSchema: z.object({
-        days: z.number().int().min(1).max(8).default(2),
+        days: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RECENT_DAYS)
+          .default(2)
+          .describe(
+            "How many days back from `to` (or today). Ignored with `from`.",
+          ),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("First day of the range, YYYY-MM-DD."),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("Last day of the range, YYYY-MM-DD. Leave out for today."),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ days }, ctx) =>
+    (input, ctx) =>
       runTool("recent_logs", ctx, (db, user) =>
-        recentLogsTool(db, user.userId, days),
+        recentLogsTool(db, user.userId, input),
       ),
   );
 

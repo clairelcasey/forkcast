@@ -1,15 +1,18 @@
 import "server-only";
 import {
+  historyText,
+  logRange,
   recentMeal,
   recentRun,
-  recentText,
   recentWeighIn,
+  RECENT_LIMITS,
   savedMealLine,
   savedMealResult,
   scaleSavedItems,
   shownWeight,
   sortRecent,
   weighInKg,
+  wholeDays,
   weightUnit,
   MAX_SAVED_PORTION,
   MIN_SAVED_PORTION,
@@ -180,68 +183,118 @@ export async function logRunTool(
   };
 }
 
-/** Meals, weigh-ins and hand-entered runs from the last `days` days. */
+/** Rows past `limit` mean more exist: the date of the first one left out. */
+function cutDate<T>(rows: T[], limit: number, date: (row: T) => string) {
+  return rows.length > limit ? date(rows[limit]) : null;
+}
+
+/**
+ * Meals, weigh-ins and hand-entered runs for a range of days (issue #84):
+ * the last `days` days, or `from`–`to`. Whole days only; `more_before`
+ * pages back when a range holds more than one answer's worth.
+ */
 export async function recentLogsTool(
   db: DbClient,
   userId: string,
-  days: number,
+  input: { days?: number; from?: string; to?: string },
 ): Promise<ToolAnswer> {
   const profile = await profileOf(db, userId);
   const today = localDate(new Date(), profile.timezone);
-  const since = addDays(today, -(days - 1));
-  // A day early for weigh-ins, which are filtered by local date below.
-  const sinceInstant = new Date(`${addDays(since, -1)}T00:00:00Z`);
-  const [meals, weighIns, runs] = await Promise.all([
+  const checked = logRange(today, input);
+  if (!checked.ok) throw new ToolError(checked.error, "bad_range");
+  const { from, to } = checked.range;
+  // A day either side for weigh-ins, which are filtered by local date below.
+  const fromInstant = new Date(`${addDays(from, -1)}T00:00:00Z`);
+  const toInstant = new Date(`${addDays(to, 2)}T00:00:00Z`);
+  const [meals, weighIns, runs, first] = await Promise.all([
     db
       .from("meal_logs")
       .select(
         "id, local_date, logged_at, input_text, items, calories, protein_g, via",
       )
       .eq("user_id", userId)
-      .gte("local_date", since)
+      .gte("local_date", from)
+      .lte("local_date", to)
+      .order("local_date", { ascending: false })
       .order("logged_at", { ascending: false })
-      .limit(40),
+      .limit(RECENT_LIMITS.meals + 1),
     db
       .from("weigh_ins")
       .select("id, measured_at, weight_kg")
       .eq("user_id", userId)
-      .gte("measured_at", sinceInstant.toISOString())
+      .gte("measured_at", fromInstant.toISOString())
+      .lt("measured_at", toInstant.toISOString())
       .order("measured_at", { ascending: false })
-      .limit(10),
+      .limit(RECENT_LIMITS.weighIns + 1),
     db
       .from("workouts")
       .select("id, local_date, started_at")
       .eq("user_id", userId)
       .eq("type", "run")
       .eq("source", "manual")
-      .gte("local_date", since)
-      .limit(10),
+      .gte("local_date", from)
+      .lte("local_date", to)
+      .order("local_date", { ascending: false })
+      .limit(RECENT_LIMITS.runs + 1),
+    db
+      .from("meal_logs")
+      .select("local_date")
+      .eq("user_id", userId)
+      .order("local_date", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
   ]);
-  for (const r of [meals, weighIns, runs])
+  for (const r of [meals, weighIns, runs, first])
     if (r.error) throw new Error(`recent logs: ${r.error.code}`);
   const unit = weightUnit(profile.units);
-  const entries = sortRecent([
-    ...(meals.data ?? []).map((m) =>
-      recentMeal({
-        ...m,
-        calories: Number(m.calories),
-        protein_g: Number(m.protein_g),
-      }),
+  // Local dates for every row the query returned, in range or not.
+  const weighInAll = (weighIns.data ?? []).map((w) =>
+    recentWeighIn(
+      w,
+      unit,
+      localDate(new Date(w.measured_at), profile.timezone),
     ),
-    ...(weighIns.data ?? [])
-      .map((w) =>
-        recentWeighIn(
-          w,
-          unit,
-          localDate(new Date(w.measured_at), profile.timezone),
-        ),
-      )
-      .filter((w) => w.date >= since),
-    ...(runs.data ?? []).map(recentRun),
-  ]);
+  );
+  const inRange = (w: { date: string }) => w.date >= from && w.date <= to;
+  const weighInRows = weighInAll
+    .slice(0, RECENT_LIMITS.weighIns)
+    .filter(inRange);
+  // The first weigh-in left out only matters when it falls in the range.
+  const weighInCut =
+    weighInAll.length > RECENT_LIMITS.weighIns &&
+    inRange(weighInAll[RECENT_LIMITS.weighIns])
+      ? weighInAll[RECENT_LIMITS.weighIns].date
+      : null;
+  const mealRows = meals.data ?? [];
+  const runRows = runs.data ?? [];
+  const { entries, more_before } = wholeDays(
+    sortRecent([
+      ...mealRows.slice(0, RECENT_LIMITS.meals).map((m) =>
+        recentMeal({
+          ...m,
+          calories: Number(m.calories),
+          protein_g: Number(m.protein_g),
+        }),
+      ),
+      ...weighInRows,
+      ...runRows.slice(0, RECENT_LIMITS.runs).map(recentRun),
+    ]),
+    [
+      cutDate(mealRows, RECENT_LIMITS.meals, (m) => m.local_date),
+      weighInCut,
+      cutDate(runRows, RECENT_LIMITS.runs, (r) => r.local_date),
+    ],
+  );
+  const first_meal_logged = first.data?.local_date ?? null;
   return {
-    data: { today, since, entries },
-    text: recentText(entries, days),
+    data: { today, from, to, first_meal_logged, more_before, entries },
+    text: historyText({
+      range: { from, to },
+      today,
+      entries,
+      first_meal_logged,
+      more_before,
+    }),
   };
 }
 

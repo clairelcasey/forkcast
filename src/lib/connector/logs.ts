@@ -6,6 +6,7 @@
 import { z } from "zod";
 import type { MealItem } from "@/lib/meals/item-schema";
 import { itemMacros } from "@/lib/meals/meal-math";
+import { addDays } from "@/lib/meals/days";
 import { mealName } from "@/lib/meals/meal-name";
 import { kgToLb, lbToKg } from "@/lib/weight/trend";
 
@@ -189,4 +190,99 @@ export function recentText(entries: RecentEntry[], days: number): string {
         `${e.date} ${e.kind} ${e.id}: ${e.what}${e.from_claude ? " (from Claude)" : ""}`,
     )
     .join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// History ranges (issue #84)
+
+/** Longest range one recent_logs call covers. */
+export const MAX_RECENT_DAYS = 92;
+/** Most rows of each kind per answer; more means paging back with `to`. */
+export const RECENT_LIMITS = { meals: 150, weighIns: 60, runs: 60 } as const;
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isRealDate = (d: string) =>
+  DATE.test(d) &&
+  !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) &&
+  addDays(d, 0) === d;
+
+const daysBetween = (from: string, to: string) =>
+  Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86_400_000,
+  );
+
+export type LogRange = { from: string; to: string };
+
+/**
+ * The days one recent_logs call covers: `from`–`to` when given, else the
+ * last `days` days up to `to` (default today). Refuses future days, reversed
+ * ranges and ranges over MAX_RECENT_DAYS.
+ */
+export function logRange(
+  today: string,
+  input: { days?: number; from?: string; to?: string },
+): { ok: true; range: LogRange } | { ok: false; error: string } {
+  const to = input.to ?? today;
+  if (!isRealDate(to)) return { ok: false, error: `"${to}" isn't a date.` };
+  if (to > today)
+    return { ok: false, error: `${to} is in the future; today is ${today}.` };
+  const from = input.from ?? addDays(to, -((input.days ?? 2) - 1));
+  if (!isRealDate(from)) return { ok: false, error: `"${from}" isn't a date.` };
+  if (from > to)
+    return { ok: false, error: `from (${from}) is after to (${to}).` };
+  if (daysBetween(from, to) + 1 > MAX_RECENT_DAYS)
+    return {
+      ok: false,
+      error: `That's more than ${MAX_RECENT_DAYS} days. Ask for a shorter range.`,
+    };
+  return { ok: true, range: { from, to } };
+}
+
+/**
+ * Keeps whole days only. `cuts` are the dates of the first row each query
+ * left out (null when it returned everything); every entry on or before the
+ * latest cut goes, and `more_before` is the `to` for the next page. A single
+ * day over the limits is kept as it is.
+ */
+export function wholeDays(
+  entries: RecentEntry[],
+  cuts: (string | null)[],
+): { entries: RecentEntry[]; more_before: string | null } {
+  const cut = cuts.reduce<string | null>(
+    (latest, c) => (c !== null && (latest === null || c > latest) ? c : latest),
+    null,
+  );
+  if (cut === null) return { entries, more_before: null };
+  const kept = entries.filter((e) => e.date > cut);
+  if (kept.length > 0) return { entries: kept, more_before: cut };
+  return { entries, more_before: addDays(cut, -1) };
+}
+
+/** The answer's text: the range, first log, entries and how to page back. */
+export function historyText(a: {
+  range: LogRange;
+  today: string;
+  entries: RecentEntry[];
+  first_meal_logged: string | null;
+  more_before: string | null;
+}): string {
+  const span =
+    a.range.from === a.range.to
+      ? a.range.from
+      : `${a.range.from} to ${a.range.to}`;
+  const head = [
+    `Logs for ${span}, newest first.`,
+    a.first_meal_logged
+      ? `First meal ever logged: ${a.first_meal_logged}.`
+      : "No meals logged yet.",
+  ].join(" ");
+  const body =
+    a.entries.length === 0
+      ? "Nothing logged in this range."
+      : recentText(a.entries, 1);
+  const more = a.more_before
+    ? `Not everything fit. For earlier logs in this range, call recent_logs again with to=${a.more_before}${a.range.from < a.more_before ? ` and from=${a.range.from}` : ""}.`
+    : null;
+  return [head, body, more].filter(Boolean).join("\n");
 }
