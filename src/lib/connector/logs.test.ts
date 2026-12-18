@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { MealItem } from "@/lib/meals/item-schema";
 import { mealTotals } from "@/lib/meals/meal-math";
 import {
+  historyText,
+  logRange,
+  MAX_RECENT_DAYS,
   recentMeal,
   recentRun,
   recentText,
@@ -14,6 +17,8 @@ import {
   undoSchema,
   weighInKg,
   weightUnit,
+  wholeDays,
+  type RecentEntry,
 } from "./logs";
 
 // Made-up meal (rule 8).
@@ -150,5 +155,118 @@ describe("recent logs", () => {
     expect(undoSchema.safeParse({ kind: "meal", id }).success).toBe(true);
     expect(undoSchema.safeParse({ kind: "pilates", id }).success).toBe(false);
     expect(undoSchema.safeParse({ kind: "meal", id: "1" }).success).toBe(false);
+  });
+});
+
+describe("history ranges (#84)", () => {
+  const today = "2026-12-18";
+
+  it("defaults to the last `days` days up to today", () => {
+    expect(logRange(today, {})).toEqual({
+      ok: true,
+      range: { from: "2026-12-17", to: "2026-12-18" },
+    });
+    expect(logRange(today, { days: 30 })).toEqual({
+      ok: true,
+      range: { from: "2026-11-19", to: "2026-12-18" },
+    });
+  });
+
+  it("takes any past range, and days back from `to`", () => {
+    expect(logRange(today, { from: "2026-11-01", to: "2026-11-30" })).toEqual({
+      ok: true,
+      range: { from: "2026-11-01", to: "2026-11-30" },
+    });
+    expect(logRange(today, { to: "2026-11-30", days: 7 })).toEqual({
+      ok: true,
+      range: { from: "2026-11-24", to: "2026-11-30" },
+    });
+  });
+
+  it(`allows up to ${MAX_RECENT_DAYS} days`, () => {
+    expect(logRange(today, { days: MAX_RECENT_DAYS }).ok).toBe(true);
+    expect(logRange(today, { from: "2026-01-01" })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("refuses future, reversed and impossible dates", () => {
+    expect(logRange(today, { to: "2026-12-19" })).toMatchObject({ ok: false });
+    expect(
+      logRange(today, { from: "2026-12-10", to: "2026-12-01" }),
+    ).toMatchObject({ ok: false });
+    expect(logRange(today, { to: "2026-02-30" })).toMatchObject({ ok: false });
+    expect(logRange(today, { from: "2026-13-01" })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  const entry = (id: string, date: string): RecentEntry => ({
+    kind: "meal",
+    id,
+    date,
+    at: `${date}T12:00:00Z`,
+    what: "Toast",
+    from_claude: false,
+  });
+  const entries = [
+    entry("a", "2026-12-18"),
+    entry("b", "2026-12-17"),
+    entry("c", "2026-12-16"),
+  ];
+
+  it("keeps everything when nothing was cut", () => {
+    expect(wholeDays(entries, [null, null])).toEqual({
+      entries,
+      more_before: null,
+    });
+  });
+
+  it("drops the partly shown day and pages from it", () => {
+    expect(wholeDays(entries, ["2026-12-16", null])).toEqual({
+      entries: entries.slice(0, 2),
+      more_before: "2026-12-16",
+    });
+    // The latest cut across kinds wins.
+    expect(wholeDays(entries, ["2026-12-15", "2026-12-17"])).toEqual({
+      entries: entries.slice(0, 1),
+      more_before: "2026-12-17",
+    });
+  });
+
+  it("keeps a single over-full day and pages from the day before", () => {
+    const one = [entry("a", "2026-12-18"), entry("b", "2026-12-18")];
+    expect(wholeDays(one, ["2026-12-18"])).toEqual({
+      entries: one,
+      more_before: "2026-12-17",
+    });
+  });
+
+  it("writes the range, the first log and how to page back", () => {
+    const text = historyText({
+      range: { from: "2026-11-19", to: "2026-12-18" },
+      today,
+      entries: entries.slice(0, 1),
+      first_meal_logged: "2026-11-21",
+      more_before: "2026-12-17",
+    });
+    expect(text).toContain(
+      "Logs for 2026-11-19 to 2026-12-18, newest first. First meal ever logged: 2026-11-21.",
+    );
+    expect(text).toContain("2026-12-18 meal a: Toast");
+    expect(text).toContain(
+      "call recent_logs again with to=2026-12-17 and from=2026-11-19.",
+    );
+    expect(
+      historyText({
+        range: { from: today, to: today },
+        today,
+        entries: [],
+        first_meal_logged: null,
+        more_before: null,
+      }),
+    ).toBe(
+      `Logs for ${today}, newest first. No meals logged yet.\nNothing logged in this range.`,
+    );
   });
 });
