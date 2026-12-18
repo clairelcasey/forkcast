@@ -1,6 +1,7 @@
 import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { DEFAULT_HISTORY_DAYS } from "@/lib/connector/history";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
 import { labelItemSchema } from "@/lib/connector/label";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@/lib/connector/logs";
 import { logLabelTool, logMealTool, searchFoodsTool } from "./foods";
 import { getToday } from "./get-today";
+import { getHistoryTool } from "./history";
 import {
   addWeighInTool,
   findSavedMealsTool,
@@ -41,7 +43,7 @@ Before searching USDA, try find_saved_meals: a meal the user has logged before i
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
-Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. recent_logs reads past logs for any range of days (up to 92 per call, paging back with more_before) and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
+Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 const daySchema = z
@@ -61,9 +63,9 @@ export function registerTools(server: McpServer) {
   server.registerTool(
     "get_today",
     {
-      title: "Today's targets and meals",
+      title: "A day's targets and meals",
       description:
-        "The day's type, protein and calorie targets, what's been eaten, what's left, and the meals logged. Defaults to today in the user's time zone; `day` (YYYY-MM-DD) can be up to 7 days back.",
+        "One day's type, protein and calorie targets, what's been eaten, what's left, and the meals logged. Defaults to today in the user's time zone; `day` (YYYY-MM-DD) can be any past day. For several days or averages, use get_history.",
       inputSchema: z.object({
         day: z
           .string()
@@ -287,6 +289,40 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("recent_logs", ctx, (db, user) =>
         recentLogsTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "get_history",
+    {
+      title: "Daily totals and averages",
+      description: `Every day of a range, newest first: day type, calories, protein and fiber eaten against that day's targets, and the number of meals. Plus the range's averages (protein, calories, fiber against targets, days logged, days protein was reached) and the weight trend. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call); \`more_before\` is the \`to\` for the next earlier range. Use get_today for one day's meals, recent_logs for individual entries.`,
+      inputSchema: z.object({
+        days: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RECENT_DAYS)
+          .default(DEFAULT_HISTORY_DAYS)
+          .describe(
+            "How many days back from `to` (or today). Ignored with `from`.",
+          ),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("First day of the range, YYYY-MM-DD."),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("Last day of the range, YYYY-MM-DD. Leave out for today."),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (input, ctx) =>
+      runTool("get_history", ctx, (db, user) =>
+        getHistoryTool(db, user.userId, input),
       ),
   );
 

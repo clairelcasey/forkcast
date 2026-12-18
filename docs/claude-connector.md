@@ -28,7 +28,7 @@ claude.ai.
 
 | Tool                         | What it does                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `get_today`                  | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Up to 7 days back.                  |
+| `get_today`                  | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Any past day.                       |
 | `find_saved_meals`           | Meals you've logged before, by name or nickname, or the ones you usually eat around now.                                       |
 | `log_saved_meal`             | Logs a saved meal again with its stored numbers. Half, double, etc.                                                            |
 | `search_foods`               | Searches USDA, with household measures ("1 cup = 158 g").                                                                      |
@@ -36,7 +36,8 @@ claude.ai.
 | `log_label_item`             | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.                              |
 | `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
-| `recent_logs`                | Recent meals, weigh-ins and hand-entered runs, with ids.                                                                       |
+| `get_history`                | Each day of a range against its targets, plus averages and the weight trend. Up to 92 days per call.                           |
+| `recent_logs`                | Meals, weigh-ins and hand-entered runs for any range, with ids, and the first day logged.                                      |
 | `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
 | `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |
 | `save_recipe`                | Saves a recipe (link, picture link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.    |
@@ -47,6 +48,10 @@ What Claude never gets: workouts or Strava data (it sees only the day type
 and the targets), and nothing from another account. Every call runs as you,
 under row-level security, and is recorded in `connector_calls` (tool, ok or
 error, time taken; never what you typed).
+
+claude.ai keeps its own copy of the tool list. After Forkcast adds or changes
+a tool, disconnect and reconnect Forkcast in Settings → Connectors (or remove
+and add it again), then start a new chat.
 
 Saving asks you to tap **Allow** in the chat, unless you've told claude.ai to
 always allow that tool.

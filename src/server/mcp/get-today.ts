@@ -1,6 +1,6 @@
 import "server-only";
 import { todayView, todayText } from "@/lib/connector/today";
-import { isLoggableDate, MAX_DAYS_BACK } from "@/lib/meals/days";
+import { isLoggableDate, isReadableDate } from "@/lib/meals/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { targetsForDate } from "@/server/day-targets";
@@ -28,13 +28,16 @@ export async function getToday(
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
 
   const today = localDate(new Date(), profile.timezone);
-  if (day !== undefined && !isLoggableDate(day, today)) {
+  if (day !== undefined && !isReadableDate(day, today)) {
     throw new ToolError(
-      `Pick a day from the last ${MAX_DAYS_BACK} days (YYYY-MM-DD). Today is ${today}.`,
+      `Pick a past day as YYYY-MM-DD. Today is ${today}.`,
       "bad_day",
     );
   }
   const date = day ?? today;
+  // Days the app can still open save their targets as it does; older days
+  // are read only (#86).
+  const save = isLoggableDate(date, today);
 
   const weight = await weightSummary(
     userId,
@@ -54,6 +57,7 @@ export async function getToday(
         estimatedBaseline: weight.maintenance,
         lossCorrection: weight.lossCorrection,
       },
+      { save },
     ),
     db
       .from("meal_logs")
