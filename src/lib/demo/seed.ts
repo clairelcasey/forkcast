@@ -23,6 +23,7 @@ const USER_TABLES = [
   "recipes",
   "workouts",
   "weigh_ins",
+  "skin_logs",
   "day_targets",
   "ai_calls",
   "foods",

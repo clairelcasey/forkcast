@@ -5,6 +5,12 @@ import { DEFAULT_HISTORY_DAYS } from "@/lib/connector/history";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
 import { labelItemSchema } from "@/lib/connector/label";
 import {
+  MAX_SKIN_COUNT,
+  MAX_SKIN_NOTE,
+  SKIN_AREAS,
+  SKIN_KINDS,
+} from "@/lib/skin/skin";
+import {
   MAX_INGREDIENTS,
   MAX_SERVINGS,
   MAX_STEP_LENGTH,
@@ -36,6 +42,7 @@ import {
   updateRecipeServingsTool,
 } from "./recipes";
 import { runTool } from "./run-tool";
+import { logSkinTool, skinPatternsTool } from "./skin";
 
 /** Guidance claude.ai sees when it connects (rule 5: accuracy first). */
 export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It stores meals and works out every number itself from USDA entries; never invent or estimate calories or protein yourself.
@@ -43,7 +50,7 @@ Before searching USDA, try find_saved_meals: a meal the user has logged before i
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
-Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
+Weigh-ins go through add_weigh_in and runs the user tells you about through log_run. Pimples, breakouts and other notes go in the skin log with log_skin; skin_patterns lists foods that show up more often before flare-ups (patterns in the user's logs, not causes: never present them as medical advice). get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs (meals, weigh-ins, runs, skin entries) for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 const daySchema = z
@@ -259,10 +266,65 @@ export function registerTools(server: McpServer) {
   );
 
   server.registerTool(
+    "log_skin",
+    {
+      title: "Add to the skin log",
+      description:
+        'Saves a pimple, a breakout (several at once, a flare-up) or a note to the skin log, so food patterns can be looked at later with skin_patterns. Add the user\'s own words as `note` (e.g. "sore, under the skin", "stressed this week", "new moisturizer"); kind "note" saves just a note. Ask where it is if the user wants that tracked, but don\'t insist.',
+      inputSchema: z.object({
+        kind: z
+          .enum(SKIN_KINDS)
+          .describe('"pimple", "breakout", or "note" for a note only.'),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SKIN_COUNT)
+          .optional()
+          .describe("How many pimples, if the user said."),
+        areas: z
+          .array(z.enum(SKIN_AREAS))
+          .max(SKIN_AREAS.length)
+          .optional()
+          .describe("Where, if the user said."),
+        note: z
+          .string()
+          .trim()
+          .max(MAX_SKIN_NOTE)
+          .optional()
+          .describe(
+            'Anything else the user wants noted, in their words. Required for kind "note".',
+          ),
+        day: daySchema,
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("log_skin", ctx, (db, user) =>
+        logSkinTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "skin_patterns",
+    {
+      title: "Skin and food patterns",
+      description:
+        "Compares the skin log with the meals log over the last 90 days: foods eaten 1 to 3 days before a pimple or breakout more often than before clear days (days without a skin entry count as clear). Plain counts from the user's own logs, not causes or medical advice; say so when sharing them. Says when there isn't enough logged yet.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (_input, ctx) =>
+      runTool("skin_patterns", ctx, (db, user) =>
+        skinPatternsTool(db, user.userId),
+      ),
+  );
+
+  server.registerTool(
     "recent_logs",
     {
       title: "Log history",
-      description: `Meals, weigh-ins and hand-entered runs for a range of days, newest first, each with the kind and id undo_log needs. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call). Every answer also gives the date of the first meal ever logged. When a range holds more than one answer's worth, it stops at a whole day and gives \`more_before\`: call again with that as \`to\`.`,
+      description: `Meals, weigh-ins, hand-entered runs and skin entries for a range of days, newest first, each with the kind and id undo_log needs. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call). Every answer also gives the date of the first meal ever logged. When a range holds more than one answer's worth, it stops at a whole day and gives \`more_before\`: call again with that as \`to\`.`,
       inputSchema: z.object({
         days: z
           .number()
@@ -331,7 +393,7 @@ export function registerTools(server: McpServer) {
     {
       title: "Remove a log",
       description:
-        "Deletes one meal, weigh-in or hand-entered run by its kind and id (from recent_logs or the tool that saved it). Confirm with the user first; this can't be undone.",
+        "Deletes one meal, weigh-in, hand-entered run or skin entry by its kind and id (from recent_logs or the tool that saved it). Confirm with the user first; this can't be undone.",
       inputSchema: undoSchema,
       annotations: {
         readOnlyHint: false,

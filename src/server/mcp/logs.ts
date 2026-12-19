@@ -4,6 +4,7 @@ import {
   logRange,
   recentMeal,
   recentRun,
+  recentSkin,
   recentWeighIn,
   RECENT_LIMITS,
   savedMealLine,
@@ -189,7 +190,7 @@ function cutDate<T>(rows: T[], limit: number, date: (row: T) => string) {
 }
 
 /**
- * Meals, weigh-ins and hand-entered runs for a range of days (issue #84):
+ * Meals, weigh-ins, hand-entered runs and skin entries for a range of days (issue #84):
  * the last `days` days, or `from`–`to`. Whole days only; `more_before`
  * pages back when a range holds more than one answer's worth.
  */
@@ -206,7 +207,7 @@ export async function recentLogsTool(
   // A day either side for weigh-ins, which are filtered by local date below.
   const fromInstant = new Date(`${addDays(from, -1)}T00:00:00Z`);
   const toInstant = new Date(`${addDays(to, 2)}T00:00:00Z`);
-  const [meals, weighIns, runs, first] = await Promise.all([
+  const [meals, weighIns, runs, skin, first] = await Promise.all([
     db
       .from("meal_logs")
       .select(
@@ -237,6 +238,15 @@ export async function recentLogsTool(
       .order("local_date", { ascending: false })
       .limit(RECENT_LIMITS.runs + 1),
     db
+      .from("skin_logs")
+      .select("id, local_date, logged_at, kind, count, areas, note, via")
+      .eq("user_id", userId)
+      .gte("local_date", from)
+      .lte("local_date", to)
+      .order("local_date", { ascending: false })
+      .order("logged_at", { ascending: false })
+      .limit(RECENT_LIMITS.skin + 1),
+    db
       .from("meal_logs")
       .select("local_date")
       .eq("user_id", userId)
@@ -244,7 +254,7 @@ export async function recentLogsTool(
       .limit(1)
       .maybeSingle(),
   ]);
-  for (const r of [meals, weighIns, runs, first])
+  for (const r of [meals, weighIns, runs, skin, first])
     if (r.error) throw new Error(`recent logs: ${r.error.code}`);
   const unit = weightUnit(profile.units);
   // Local dates for every row the query returned, in range or not.
@@ -267,6 +277,7 @@ export async function recentLogsTool(
       : null;
   const mealRows = meals.data ?? [];
   const runRows = runs.data ?? [];
+  const skinRows = skin.data ?? [];
   const { entries, more_before } = wholeDays(
     sortRecent([
       ...mealRows.slice(0, RECENT_LIMITS.meals).map((m) =>
@@ -278,11 +289,13 @@ export async function recentLogsTool(
       ),
       ...weighInRows,
       ...runRows.slice(0, RECENT_LIMITS.runs).map(recentRun),
+      ...skinRows.slice(0, RECENT_LIMITS.skin).map(recentSkin),
     ]),
     [
       cutDate(mealRows, RECENT_LIMITS.meals, (m) => m.local_date),
       weighInCut,
       cutDate(runRows, RECENT_LIMITS.runs, (r) => r.local_date),
+      cutDate(skinRows, RECENT_LIMITS.skin, (r) => r.local_date),
     ],
   );
   const first_meal_logged = first.data?.local_date ?? null;
@@ -318,7 +331,13 @@ export async function undoLogTool(
           .eq("source", "manual")
           .select("id")
       : await db
-          .from(input.kind === "meal" ? "meal_logs" : "weigh_ins")
+          .from(
+            {
+              meal: "meal_logs" as const,
+              weigh_in: "weigh_ins" as const,
+              skin: "skin_logs" as const,
+            }[input.kind],
+          )
           .delete()
           .eq("user_id", userId)
           .eq("id", input.id)
@@ -329,7 +348,12 @@ export async function undoLogTool(
       "Nothing to remove: that log isn't there. Check recent_logs.",
       "not_found",
     );
-  const label = { meal: "meal", weigh_in: "weigh-in", run: "run" }[input.kind];
+  const label = {
+    meal: "meal",
+    weigh_in: "weigh-in",
+    run: "run",
+    skin: "skin entry",
+  }[input.kind];
   return {
     data: { removed: { kind: input.kind, id: input.id } },
     text: `Removed the ${label}.`,

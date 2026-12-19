@@ -17,19 +17,25 @@ export default function HomePage({
         <div className="flex items-center">
           <Link
             href="/library"
-            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
+            className="flex h-11 items-center rounded-md px-1 text-sm text-muted-foreground hover:bg-accent"
           >
             Library
           </Link>
           <Link
+            href="/skin"
+            className="flex h-11 items-center rounded-md px-1 text-sm text-muted-foreground hover:bg-accent"
+          >
+            Skin
+          </Link>
+          <Link
             href="/stats"
-            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
+            className="flex h-11 items-center rounded-md px-1 text-sm text-muted-foreground hover:bg-accent"
           >
             Stats
           </Link>
           <Link
             href="/account"
-            className="flex h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-accent"
+            className="flex h-11 items-center rounded-md px-1 text-sm text-muted-foreground hover:bg-accent"
           >
             Account
           </Link>

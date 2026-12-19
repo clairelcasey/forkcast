@@ -8,6 +8,7 @@ import type { MealItem } from "@/lib/meals/item-schema";
 import { itemMacros } from "@/lib/meals/meal-math";
 import { addDays } from "@/lib/meals/days";
 import { mealName } from "@/lib/meals/meal-name";
+import { skinText } from "@/lib/skin/skin";
 import { kgToLb, lbToKg } from "@/lib/weight/trend";
 
 /** Share of a saved meal eaten: ¼ to 4 helpings. */
@@ -105,7 +106,7 @@ export const shownWeight = (kg: number, unit: WeightUnit) =>
 
 // Recent logs and undo.
 
-export const LOG_KINDS = ["meal", "weigh_in", "run"] as const;
+export const LOG_KINDS = ["meal", "weigh_in", "run", "skin"] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
 
 export const undoSchema = z.object({
@@ -176,6 +177,27 @@ export function recentRun(r: {
   };
 }
 
+/** A skin log entry (pimple, breakout or note). */
+export function recentSkin(s: {
+  id: string;
+  local_date: string;
+  logged_at: string;
+  kind: string;
+  count: number | null;
+  areas: string[];
+  note: string | null;
+  via?: string;
+}): RecentEntry {
+  return {
+    kind: "skin",
+    id: s.id,
+    date: s.local_date,
+    at: s.logged_at,
+    what: `Skin: ${skinText(s)}`,
+    from_claude: s.via === "connector",
+  };
+}
+
 /** Newest first. */
 export function sortRecent(entries: RecentEntry[]): RecentEntry[] {
   return [...entries].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -198,7 +220,12 @@ export function recentText(entries: RecentEntry[], days: number): string {
 /** Longest range one recent_logs call covers. */
 export const MAX_RECENT_DAYS = 92;
 /** Most rows of each kind per answer; more means paging back with `to`. */
-export const RECENT_LIMITS = { meals: 150, weighIns: 60, runs: 60 } as const;
+export const RECENT_LIMITS = {
+  meals: 150,
+  weighIns: 60,
+  runs: 60,
+  skin: 100,
+} as const;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isRealDate = (d: string) =>

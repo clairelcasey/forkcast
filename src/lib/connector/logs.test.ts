@@ -7,6 +7,7 @@ import {
   MAX_RECENT_DAYS,
   recentMeal,
   recentRun,
+  recentSkin,
   recentText,
   recentWeighIn,
   savedMealLine,
@@ -268,5 +269,37 @@ describe("history ranges (#84)", () => {
     ).toBe(
       `Logs for ${today}, newest first. No meals logged yet.\nNothing logged in this range.`,
     );
+  });
+});
+
+describe("recentSkin", () => {
+  it("lists a skin entry with its text and where it came from", () => {
+    expect(
+      recentSkin({
+        id: "s1",
+        local_date: "2026-12-18",
+        logged_at: "2026-12-18T15:00:00Z",
+        kind: "pimple",
+        count: 1,
+        areas: ["chin"],
+        note: null,
+        via: "connector",
+      }),
+    ).toEqual({
+      kind: "skin",
+      id: "s1",
+      date: "2026-12-18",
+      at: "2026-12-18T15:00:00Z",
+      what: "Skin: 1 pimple (chin)",
+      from_claude: true,
+    });
+  });
+  it("undo accepts the skin kind", () => {
+    expect(
+      undoSchema.safeParse({
+        kind: "skin",
+        id: "6f1f8f0e-2b1a-4c47-9d0b-3b1b2f7a9c11",
+      }).success,
+    ).toBe(true);
   });
 });
