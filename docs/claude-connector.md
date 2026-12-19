@@ -37,7 +37,9 @@ claude.ai.
 | `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
 | `get_history`                | Each day of a range against its targets, plus averages and the weight trend. Up to 92 days per call.                           |
-| `recent_logs`                | Meals, weigh-ins and hand-entered runs for any range, with ids, and the first day logged.                                      |
+| `log_skin`                   | A pimple, breakout or note for the skin log (count, areas and notes optional), today or up to 7 days back.                     |
+| `skin_patterns`              | Foods eaten 1–3 days before flare-ups more often than before clear days (last 90 days, plain counts).                          |
+| `recent_logs`                | Meals, weigh-ins, hand-entered runs and skin entries for any range, with ids, and the first day logged.                        |
 | `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
 | `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |
 | `save_recipe`                | Saves a recipe (link, picture link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.    |

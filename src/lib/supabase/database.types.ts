@@ -587,6 +587,49 @@ export type Database = {
           },
         ];
       };
+      skin_logs: {
+        Row: {
+          areas: string[];
+          count: number | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          local_date: string;
+          logged_at: string;
+          note: string | null;
+          updated_at: string;
+          user_id: string;
+          via: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          areas?: string[];
+          count?: number | null;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          local_date: string;
+          logged_at?: string;
+          note?: string | null;
+          updated_at?: string;
+          user_id?: string;
+          via?: string;
+        };
+        Update: {
+          areas?: string[];
+          count?: number | null;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          local_date?: string;
+          logged_at?: string;
+          note?: string | null;
+          updated_at?: string;
+          user_id?: string;
+          via?: string;
+        };
+        Relationships: [];
+      };
       strava_connections: {
         Row: {
           access_token_encrypted: string | null;

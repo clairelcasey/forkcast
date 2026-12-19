@@ -71,6 +71,12 @@ async function AccountDetails() {
           >
             AI stats <span aria-hidden>›</span>
           </Link>
+          <Link
+            href="/skin"
+            className="flex h-11 items-center justify-between rounded-md border px-4 text-sm hover:bg-accent"
+          >
+            Skin log <span aria-hidden>›</span>
+          </Link>
           <div className="self-start">
             <SignOutButton />
           </div>
