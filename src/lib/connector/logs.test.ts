@@ -6,7 +6,7 @@ import {
   logRange,
   MAX_RECENT_DAYS,
   recentMeal,
-  recentRun,
+  recentWorkout,
   recentSkin,
   recentText,
   recentWeighIn,
@@ -119,10 +119,11 @@ describe("recent logs", () => {
     protein_g: 50.8,
     via: "connector",
   });
-  const run = recentRun({
+  const run = recentWorkout({
     id: "b",
     local_date: "2026-12-03",
     started_at: "2026-12-03T14:00:00Z",
+    type: "run",
   });
   const weigh = recentWeighIn(
     { id: "c", measured_at: "2026-12-03T12:00:00Z", weight_kg: 68 },
@@ -143,6 +144,32 @@ describe("recent logs", () => {
     expect(JSON.stringify(run)).not.toMatch(/\bmi\b|\bkm\b|distance/);
   });
 
+  it("shows Pilates and strength sessions by kind only, never the note", () => {
+    const row = {
+      id: "d",
+      local_date: "2026-12-03",
+      started_at: "2026-12-03T15:00:00Z",
+      note: "leg press 3x10 90 lb",
+    };
+    const strength = recentWorkout({
+      ...row,
+      type: "strength",
+      via: "connector",
+    });
+    expect(strength).toEqual({
+      kind: "workout",
+      id: "d",
+      date: "2026-12-03",
+      at: "2026-12-03T15:00:00Z",
+      what: "Strength session entered by hand",
+      from_claude: true,
+    });
+    expect(recentWorkout({ ...row, type: "pilates" }).what).toBe(
+      "Pilates entered by hand",
+    );
+    expect(JSON.stringify(strength)).not.toMatch(/leg press|lb/);
+  });
+
   it("writes a short text list", () => {
     const text = recentText([meal], 2);
     expect(text).toBe(
@@ -154,6 +181,7 @@ describe("recent logs", () => {
   it("accepts only known kinds and uuids for undo", () => {
     const id = "6f1c1c1e-2b6a-4f5e-9d63-3c1a3b0f1a2b";
     expect(undoSchema.safeParse({ kind: "meal", id }).success).toBe(true);
+    expect(undoSchema.safeParse({ kind: "workout", id }).success).toBe(true);
     expect(undoSchema.safeParse({ kind: "pilates", id }).success).toBe(false);
     expect(undoSchema.safeParse({ kind: "meal", id: "1" }).success).toBe(false);
   });

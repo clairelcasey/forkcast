@@ -3,7 +3,7 @@ import {
   historyText,
   logRange,
   recentMeal,
-  recentRun,
+  recentWorkout,
   recentSkin,
   recentWeighIn,
   RECENT_LIMITS,
@@ -24,7 +24,14 @@ import { addDays } from "@/lib/meals/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { parseDistance, runCaloriesEstimate } from "@/lib/targets/manual-run";
+import {
+  cleanNote,
+  MAX_WORKOUT_NOTE,
+  SESSION_LABELS,
+  type ManualSessionType,
+} from "@/lib/workouts/manual";
 import { searchSavedMeals, suggestedSavedMeals } from "@/server/saved-meals";
+import { saveManualSession } from "@/server/workouts";
 import { resolveDay, saveConnectorMeal } from "./foods";
 import { getToday } from "./get-today";
 import { ToolError, type ToolAnswer } from "./run-tool";
@@ -173,6 +180,7 @@ export async function logRunTool(
         weighIn ? Number(weighIn.weight_kg) : null,
       ),
       source: "manual",
+      via: "connector",
     })
     .select("id")
     .single();
@@ -184,13 +192,50 @@ export async function logRunTool(
   };
 }
 
+/**
+ * A Pilates or strength session the user tells you about (once per type per
+ * day; again replaces the note). The note is stored for the user's app only:
+ * the answer gives the day type and targets, never the note (rule 3).
+ */
+export async function logWorkoutTool(
+  db: DbClient,
+  userId: string,
+  input: { type: ManualSessionType; note?: string; day?: string },
+): Promise<ToolAnswer> {
+  const day = await resolveDay(db, userId, input.day);
+  const note = input.note === undefined ? undefined : cleanNote(input.note);
+  if (note === undefined && input.note !== undefined)
+    throw new ToolError(
+      `Keep the note under ${MAX_WORKOUT_NOTE} characters.`,
+      "bad_note",
+    );
+  const { session, created } = await saveManualSession(userId, {
+    type: input.type,
+    date: day.date,
+    note,
+    via: "connector",
+  });
+  const dayAnswer = await getToday(db, userId, day.date);
+  const label = SESSION_LABELS[input.type];
+  const what = created
+    ? `Saved the ${input.type === "pilates" ? "Pilates" : "strength"} session for ${day.date}.`
+    : `${label} was already logged for ${day.date}${note !== undefined ? "; updated the note" : ""}.`;
+  return {
+    data: {
+      saved: { kind: "workout", id: session.id, type: input.type, created },
+      day: dayAnswer.data,
+    },
+    text: `${what} (Log id ${session.id}; undo_log with kind "workout" removes it.)\n\n${dayAnswer.text}`,
+  };
+}
+
 /** Rows past `limit` mean more exist: the date of the first one left out. */
 function cutDate<T>(rows: T[], limit: number, date: (row: T) => string) {
   return rows.length > limit ? date(rows[limit]) : null;
 }
 
 /**
- * Meals, weigh-ins, hand-entered runs and skin entries for a range of days (issue #84):
+ * Meals, weigh-ins, hand-entered workouts and skin entries for a range of days (issue #84):
  * the last `days` days, or `from`–`to`. Whole days only; `more_before`
  * pages back when a range holds more than one answer's worth.
  */
@@ -207,7 +252,7 @@ export async function recentLogsTool(
   // A day either side for weigh-ins, which are filtered by local date below.
   const fromInstant = new Date(`${addDays(from, -1)}T00:00:00Z`);
   const toInstant = new Date(`${addDays(to, 2)}T00:00:00Z`);
-  const [meals, weighIns, runs, skin, first] = await Promise.all([
+  const [meals, weighIns, workouts, skin, first] = await Promise.all([
     db
       .from("meal_logs")
       .select(
@@ -229,14 +274,15 @@ export async function recentLogsTool(
       .limit(RECENT_LIMITS.weighIns + 1),
     db
       .from("workouts")
-      .select("id, local_date, started_at")
+      .select("id, local_date, started_at, type, via")
       .eq("user_id", userId)
-      .eq("type", "run")
+      .in("type", ["run", "pilates", "strength"])
       .eq("source", "manual")
       .gte("local_date", from)
       .lte("local_date", to)
       .order("local_date", { ascending: false })
-      .limit(RECENT_LIMITS.runs + 1),
+      .order("started_at", { ascending: false })
+      .limit(RECENT_LIMITS.workouts + 1),
     db
       .from("skin_logs")
       .select("id, local_date, logged_at, kind, count, areas, note, via")
@@ -254,7 +300,7 @@ export async function recentLogsTool(
       .limit(1)
       .maybeSingle(),
   ]);
-  for (const r of [meals, weighIns, runs, skin, first])
+  for (const r of [meals, weighIns, workouts, skin, first])
     if (r.error) throw new Error(`recent logs: ${r.error.code}`);
   const unit = weightUnit(profile.units);
   // Local dates for every row the query returned, in range or not.
@@ -276,7 +322,7 @@ export async function recentLogsTool(
       ? weighInAll[RECENT_LIMITS.weighIns].date
       : null;
   const mealRows = meals.data ?? [];
-  const runRows = runs.data ?? [];
+  const workoutRows = workouts.data ?? [];
   const skinRows = skin.data ?? [];
   const { entries, more_before } = wholeDays(
     sortRecent([
@@ -288,13 +334,13 @@ export async function recentLogsTool(
         }),
       ),
       ...weighInRows,
-      ...runRows.slice(0, RECENT_LIMITS.runs).map(recentRun),
+      ...workoutRows.slice(0, RECENT_LIMITS.workouts).map(recentWorkout),
       ...skinRows.slice(0, RECENT_LIMITS.skin).map(recentSkin),
     ]),
     [
       cutDate(mealRows, RECENT_LIMITS.meals, (m) => m.local_date),
       weighInCut,
-      cutDate(runRows, RECENT_LIMITS.runs, (r) => r.local_date),
+      cutDate(workoutRows, RECENT_LIMITS.workouts, (r) => r.local_date),
       cutDate(skinRows, RECENT_LIMITS.skin, (r) => r.local_date),
     ],
   );
@@ -312,8 +358,8 @@ export async function recentLogsTool(
 }
 
 /**
- * Deletes one of the user's own logs. Runs only those entered by hand; Strava
- * activities are managed in the app.
+ * Deletes one of the user's own logs. Workouts only those entered by hand;
+ * Strava activities are managed in the app.
  */
 export async function undoLogTool(
   db: DbClient,
@@ -321,13 +367,13 @@ export async function undoLogTool(
   input: { kind: LogKind; id: string },
 ): Promise<ToolAnswer> {
   const { data, error } =
-    input.kind === "run"
+    input.kind === "run" || input.kind === "workout"
       ? await db
           .from("workouts")
           .delete()
           .eq("user_id", userId)
           .eq("id", input.id)
-          .eq("type", "run")
+          .in("type", input.kind === "run" ? ["run"] : ["pilates", "strength"])
           .eq("source", "manual")
           .select("id")
       : await db
@@ -352,6 +398,7 @@ export async function undoLogTool(
     meal: "meal",
     weigh_in: "weigh-in",
     run: "run",
+    workout: "workout",
     skin: "skin entry",
   }[input.kind];
   return {

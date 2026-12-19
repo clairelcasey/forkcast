@@ -29,6 +29,7 @@ import {
   type DayFiber,
 } from "@/lib/meals/fiber";
 import { dayLabel, isLoggableDate } from "@/lib/meals/days";
+import { MANUAL_SESSION_TYPES, oneSessionPerType } from "@/lib/workouts/manual";
 import { DaySwitch } from "./day-switch";
 import { LogMeal } from "./log/log-meal";
 import { EditMealButton, MealEditProvider } from "./log/meal-edit";
@@ -105,7 +106,7 @@ export async function Today({
     recent,
     targets,
     strava,
-    { data: pilates },
+    { data: sessions },
     { data: manualRuns },
   ] = await Promise.all([
     showReview
@@ -130,12 +131,12 @@ export async function Today({
     stravaStatus(user.id),
     supabase
       .from("workouts")
-      .select("id")
+      .select("id, type, note")
       .eq("user_id", user.id)
       .eq("local_date", date)
-      .eq("type", "pilates")
+      .in("type", MANUAL_SESSION_TYPES)
       .eq("source", "manual")
-      .limit(1),
+      .order("created_at", { ascending: true }),
     supabase
       .from("workouts")
       .select("id, distance_m")
@@ -229,7 +230,7 @@ export async function Today({
           stravaAvailable={stravaConfigured() && !profile.is_demo}
           connected={strava.connected}
           lastSyncedAt={strava.lastSyncedAt}
-          pilatesToday={(pilates ?? []).length > 0}
+          sessions={oneSessionPerType(sessions ?? [])}
           runsToday={(manualRuns ?? []).map((r) => ({
             id: r.id,
             distance_m: Number(r.distance_m ?? 0),
