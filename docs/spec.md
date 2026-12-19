@@ -23,17 +23,17 @@ Forkcast is a personal web app, installed on my iPhone home screen. It turns one
 
 **Decisions so far**
 
-| Topic          | Decision                                                          |
-| -------------- | ----------------------------------------------------------------- |
-| Platform       | Web app (PWA), added to the iPhone home screen                    |
-| Workouts       | Strava API; Strava data is never sent to the LLM                  |
-| Weight         | Entered by hand; optional iOS Shortcut from Apple Health          |
-| AI             | Claude API on a small, fast model with a hard monthly spend limit |
-| Building       | AI-first with Claude Code                                         |
-| Repo and tasks | Public GitHub repo, GitHub Issues, GitHub Actions                 |
-| Notifications  | None                                                              |
-| Testing        | The AI eval set, plus checks in CI                                |
-| Name           | Forkcast for now; clear it before any public launch               |
+| Topic | Decision |
+| --- | --- |
+| Platform | Web app (PWA), added to the iPhone home screen |
+| Workouts | Strava API; Strava data is never sent to the LLM |
+| Weight | Entered by hand; optional iOS Shortcut from Apple Health |
+| AI | Claude API on a small, fast model with a hard monthly spend limit |
+| Building | AI-first with Claude Code |
+| Repo and tasks | Public GitHub repo, GitHub Issues, GitHub Actions |
+| Notifications | None |
+| Testing | The AI eval set, plus checks in CI |
+| Name | Forkcast for now; clear it before any public launch |
 
 ## Core flows
 
@@ -62,12 +62,12 @@ Seven flows make up v1. Logging and the repeat-meal cache come first because eve
 
 Targets start from an estimated baseline: maintenance calories, calculated from 2 to 3 weeks of logged intake and the weight trend. Each day type then adjusts it. Every number below is a default stored per user and editable in settings.
 
-| Day type            | Detected by                                                                                                    | Protein (g) | Calories                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
-| Rest                | No Strava activity that day                                                                                    | 100         | Baseline minus a small deficit (~250)           |
-| Pilates or strength | Pilates or strength activity in Strava, or a manual button (the home screen names which; targets are the same) | 110         | Baseline                                        |
-| Run                 | Strava run under the long-run distance                                                                         | 110         | Baseline plus part of Strava's calorie estimate |
-| Long run            | Strava run at or over the long-run distance (default 8 mi)                                                     | 120         | No deficit; extra carbs                         |
+| Day type | Detected by | Protein (g) | Calories |
+| --- | --- | --- | --- |
+| Rest | No Strava activity that day | 100 | Baseline minus a small deficit (~250) |
+| Pilates or strength | Pilates or strength activity in Strava, or a manual button (the home screen names which; targets are the same) | 110 | Baseline |
+| Run | Strava run under the long-run distance | 110 | Baseline plus part of Strava's calorie estimate |
+| Long run | Strava run at or over the long-run distance (default 8 mi) | 120 | No deficit; extra carbs |
 
 **Guardrails (always on)**
 
@@ -81,29 +81,29 @@ Targets start from an estimated baseline: maintenance calories, calculated from 
 
 All tables live in Supabase Postgres. Every row carries `user_id`, and row-level security limits each user to their own rows.
 
-| Table              | Holds                                                                          | Key fields                                                                                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| profiles           | Settings and target defaults                                                   | protein and calorie defaults, calorie floor, long-run distance, units, demo flag                                                                                                                                                   |
-| saved_meals        | Reusable meals (the cache)                                                     | name, nickname, items (JSON), macros, place_id, recipe_id, embedding (pgvector), use_count, last_used_at, version                                                                                                                  |
-| recipes            | Home recipes (#56)                                                             | title, source link, yield, servings, ingredient lines with per-line numbers (JSON), notes; cooking steps from #74, kept private to the user (RLS only, never in the demo account or the repo)                                      |
-| meal_logs          | Each time I ate something                                                      | logged_at, timezone, saved_meal_id, modifiers, portion (e.g. 0.5 for shared), macros, nutrients (carbs, fat, saturated fat, fiber, sugars, added sugars, sodium: stored for trends, #46), source (cache / AI / manual), confidence |
-| foods              | Nutrition entries already looked up                                            | provider (USDA / Nutritionix / FatSecret), provider_id, per-serving macros                                                                                                                                                         |
-| places             | Restaurants I've ordered from                                                  | Google place_id, name, is_chain, last menu snapshot                                                                                                                                                                                |
-| strava_connections | Strava access                                                                  | athlete id, encrypted refresh token, expiry, scopes                                                                                                                                                                                |
-| workouts           | Activities pulled from Strava, plus manual runs, Pilates and strength sessions | Strava activity id (dedup key), type (run / pilates / strength / other), distance, duration, calorie estimate, source (Strava / manual), note (manual only, private), via (app / connector)                                        |
-| day_targets        | Each day's computed targets                                                    | date, day type, protein, calories, reason                                                                                                                                                                                          |
-| weigh_ins          | Weight entries                                                                 | measured_at, weight, source (manual / Shortcut)                                                                                                                                                                                    |
-| ai_calls           | Every Claude call                                                              | purpose, model, tokens, cost, latency, cache hit or miss, error                                                                                                                                                                    |
-| eval_cases         | Hand-checked meals for testing                                                 | input text, expected items and macros, notes                                                                                                                                                                                       |
+| Table | Holds | Key fields |
+| --- | --- | --- |
+| profiles | Settings and target defaults | protein and calorie defaults, calorie floor, long-run distance, units, demo flag |
+| saved_meals | Reusable meals (the cache) | name, nickname, items (JSON), macros, place_id, recipe_id, embedding (pgvector), use_count, last_used_at, version |
+| recipes | Home recipes (#56) | title, source link, yield, servings, ingredient lines with per-line numbers (JSON), notes; cooking steps from #74, kept private to the user (RLS only, never in the demo account or the repo) |
+| meal_logs | Each time I ate something | logged_at, timezone, saved_meal_id, modifiers, portion (e.g. 0.5 for shared), macros, nutrients (carbs, fat, saturated fat, fiber, sugars, added sugars, sodium: stored for trends, #46), source (cache / AI / manual), confidence |
+| foods | Nutrition entries already looked up | provider (USDA / Nutritionix / FatSecret), provider_id, per-serving macros |
+| places | Restaurants I've ordered from | Google place_id, name, is_chain, last menu snapshot |
+| strava_connections | Strava access | athlete id, encrypted refresh token, expiry, scopes |
+| workouts | Activities pulled from Strava, plus manual runs, Pilates and strength sessions | Strava activity id (dedup key), type (run / pilates / strength / other), distance, duration, calorie estimate, source (Strava / manual), note (manual only, private), via (app / connector) |
+| day_targets | Each day's computed targets | date, day type, protein, calories, reason |
+| weigh_ins | Weight entries | measured_at, weight, source (manual / Shortcut) |
+| ai_calls | Every Claude call | purpose, model, tokens, cost, latency, cache hit or miss, error |
+| eval_cases | Hand-checked meals for testing | input text, expected items and macros, notes |
 
 ### Strength details (planned, not built)
 
 Today a strength or Pilates session is one row in `workouts` (it sets the day type) with an optional free-text note. Exercises, machines and weights come later as an additive layer, so nothing built now changes:
 
-| Table        | Holds                                                    | Key fields                                                                                                                                                           |
-| ------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| exercises    | The user's own list of movements, like `foods` for meals | name ("Leg press", "Reformer footwork"), equipment (machine / free weights / cable / bodyweight / reformer), optional machine label or settings ("seat 5"), archived |
-| workout_sets | What was done in a session                               | workout_id (cascade), exercise_id, position, reps, weight_kg (null for bodyweight), duration_s (holds), optional side                                                |
+| Table | Holds | Key fields |
+| --- | --- | --- |
+| exercises | The user's own list of movements, like `foods` for meals | name ("Leg press", "Reformer footwork"), equipment (machine / free weights / cable / bodyweight / reformer), optional machine label or settings ("seat 5"), archived |
+| workout_sets | What was done in a session | workout_id (cascade), exercise_id, position, reps, weight_kg (null for bodyweight), duration_s (holds), optional side |
 
 - Sets hang off the existing session row; the session still sets the day type and the targets never depend on sets.
 - Entry is "same as last time" first: open an exercise, see the last session's sets prefilled, change what moved. Units follow `profiles.units`; weights stored in kg.
@@ -145,21 +145,21 @@ flowchart LR
 
 The phone never holds an API key. It signs in with Supabase, reads its own rows under row-level security and calls the server routes, which call Claude, nutrition data, Google Places and Strava. Strava data is only used by plain code, never in a prompt.
 
-| Layer                | Service                                         | Why                                                                    |
-| -------------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
-| App                  | Next.js web app (PWA) on Vercel                 | Installs to the iPhone home screen; no App Store or $99 fee            |
-| UI                   | Tailwind + shadcn/ui                            | Clean defaults; Claude Code writes it well                             |
-| Auth                 | Supabase Auth, email + password                 | Free; works inside a home-screen app; no email provider needed         |
-| Database             | Supabase Postgres + pgvector                    | Per-user security and meal embeddings in one place                     |
-| Server logic         | Next.js server routes on Vercel                 | Keeps API keys off the phone; one deploy                               |
-| AI                   | Claude API, small fast model                    | Cheapest per log; hard monthly spend limit                             |
-| Nutrition data       | USDA FoodData Central; Nutritionix or FatSecret | Free whole-food data; brands and chains                                |
-| Restaurants          | None (claude.ai connector, #55)                 | Menus come from links or photos shared in a Claude chat; no Places API |
-| Workouts             | Strava API                                      | Where my runs already live                                             |
-| Weight               | Manual entry; optional iOS Shortcut             | The web can't read Apple Health                                        |
-| Errors and analytics | Sentry, PostHog                                 | Free tiers                                                             |
-| CI and hosting       | GitHub Actions, Vercel previews                 | A live preview of every pull request                                   |
-| Building             | Claude Code (Claude Pro plan)                   | Already paid for                                                       |
+| Layer | Service | Why |
+| --- | --- | --- |
+| App | Next.js web app (PWA) on Vercel | Installs to the iPhone home screen; no App Store or $99 fee |
+| UI | Tailwind + shadcn/ui | Clean defaults; Claude Code writes it well |
+| Auth | Supabase Auth, email + password | Free; works inside a home-screen app; no email provider needed |
+| Database | Supabase Postgres + pgvector | Per-user security and meal embeddings in one place |
+| Server logic | Next.js server routes on Vercel | Keeps API keys off the phone; one deploy |
+| AI | Claude API, small fast model | Cheapest per log; hard monthly spend limit |
+| Nutrition data | USDA FoodData Central; Nutritionix or FatSecret | Free whole-food data; brands and chains |
+| Restaurants | None (claude.ai connector, #55) | Menus come from links or photos shared in a Claude chat; no Places API |
+| Workouts | Strava API | Where my runs already live |
+| Weight | Manual entry; optional iOS Shortcut | The web can't read Apple Health |
+| Errors and analytics | Sentry, PostHog | Free tiers |
+| CI and hosting | GitHub Actions, Vercel previews | A live preview of every pull request |
+| Building | Claude Code (Claude Pro plan) | Already paid for |
 
 ## Auth, access and distribution
 
@@ -178,23 +178,23 @@ The app supports many users but only lets me in. Opening it up later means remov
 
 Most edge cases come from messy real-life logging, so the confirm card and one-tap edits are the main defense.
 
-| Case                                      | Handling                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Shared or partial portion ("split fries") | Log with a portion factor; never overwrite the saved meal's normal portion                 |
-| Vague amount ("some", "a bit")            | Use a typical portion, mark it low confidence, offer quick size chips                      |
-| Logged hours later or after midnight      | Store local time and timezone; ask which day when it's after midnight                      |
-| Edit to a saved meal                      | Ask: update going forward, or fix only this log                                            |
-| Restaurant changes its recipe             | "Re-estimate" on any saved meal; versions keep old logs unchanged                          |
-| Stale or rare suggestions                 | Rank by recency and frequency so old orders fade                                           |
-| Same activity synced twice                | Dedupe by Strava activity id                                                               |
-| Pilates or strength not recorded          | Manual "I did Pilates" / "I did strength" buttons (or `log_workout`) that set the day type |
-| Strava not connected or token expired     | App still works with manual day types; show a reconnect prompt                             |
-| No weigh-ins for a while                  | The trend just waits; no nagging                                                           |
-| Daily weight swings (water, cycle)        | Show only a smoothed trend, never the day-over-day change                                  |
-| iOS clears the app's local storage        | The server is the source of truth; the local queue only holds unsynced logs                |
-| Claude returns bad or partial output      | Validate against a schema, retry once, then fall back to manual entry                      |
-| No signal on the subway                   | Queue logs locally and sync later                                                          |
-| Menu photo unreadable                     | Ask for a link or a better photo; never guess dishes                                       |
+| Case | Handling |
+| --- | --- |
+| Shared or partial portion ("split fries") | Log with a portion factor; never overwrite the saved meal's normal portion |
+| Vague amount ("some", "a bit") | Use a typical portion, mark it low confidence, offer quick size chips |
+| Logged hours later or after midnight | Store local time and timezone; ask which day when it's after midnight |
+| Edit to a saved meal | Ask: update going forward, or fix only this log |
+| Restaurant changes its recipe | "Re-estimate" on any saved meal; versions keep old logs unchanged |
+| Stale or rare suggestions | Rank by recency and frequency so old orders fade |
+| Same activity synced twice | Dedupe by Strava activity id |
+| Pilates or strength not recorded | Manual "I did Pilates" / "I did strength" buttons (or `log_workout`) that set the day type |
+| Strava not connected or token expired | App still works with manual day types; show a reconnect prompt |
+| No weigh-ins for a while | The trend just waits; no nagging |
+| Daily weight swings (water, cycle) | Show only a smoothed trend, never the day-over-day change |
+| iOS clears the app's local storage | The server is the source of truth; the local queue only holds unsynced logs |
+| Claude returns bad or partial output | Validate against a schema, retry once, then fall back to manual entry |
+| No signal on the subway | Queue logs locally and sync later |
+| Menu photo unreadable | Ask for a link or a better photo; never guess dishes |
 
 ## AI quality: eval set and metrics
 
@@ -206,15 +206,15 @@ A fixed set of about 50 hand-checked meals tests every prompt or model change in
 - **Cost:** CI runs the eval set only when prompt or model files change, to keep API spend low.
 - **Other tests:** the eval set is the main test suite. CI also runs typecheck, lint and gitleaks; no end-to-end tests in v1.
 
-| Metric                          | What it shows                                 |
-| ------------------------------- | --------------------------------------------- |
-| Calorie error (mean absolute %) | How far estimates are off                     |
-| Protein error (mean absolute %) | Accuracy on my main target                    |
-| Parse success rate              | Share of lines turned into valid items        |
-| Cache hit rate                  | Share of logs served without an AI call       |
-| Edit rate                       | Share of confirm cards I change before saving |
-| p50 and p95 latency             | Time from typing to confirm card              |
-| Cost per log                    | AI and API spend per logged meal              |
+| Metric | What it shows |
+| --- | --- |
+| Calorie error (mean absolute %) | How far estimates are off |
+| Protein error (mean absolute %) | Accuracy on my main target |
+| Parse success rate | Share of lines turned into valid items |
+| Cache hit rate | Share of logs served without an AI call |
+| Edit rate | Share of confirm cards I change before saving |
+| p50 and p95 latency | Time from typing to confirm card |
+| Cost per log | AI and API spend per logged meal |
 
 ## V1 scope, milestones and open questions
 
