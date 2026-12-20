@@ -38,6 +38,8 @@ claude.ai.
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
 | `get_history`                | Each day of a range against its targets, plus averages, the weight trend and skin log days. Up to 92 days per call.            |
 | `log_pilates`                | Pilates the user did (once per day), today or up to 7 days back. Answers show only the day type and targets.                   |
+| `set_time_zone`              | Sets the time zone that decides each log's day, and lists last week's meals that land on another day in it.                    |
+| `move_meal`                  | Moves meals to another day (today or up to 7 days back), keeping their time of day.                                            |
 | `log_skin`                   | A pimple, breakout or note for the skin log (count, areas and notes optional), today or up to 7 days back.                     |
 | `skin_patterns`              | Foods eaten before flare-ups more often than before clear days (default last 90 days, 1–3 days before; both adjustable).       |
 | `recent_logs`                | Meals, weigh-ins, runs and Pilates entered by hand, and skin entries for any range, with ids, and the first day logged.        |

@@ -396,6 +396,7 @@ export type Database = {
           recipe_units: string;
           rest_day_deficit: number;
           timezone: string;
+          timezone_auto: boolean;
           units: string;
           updated_at: string;
           user_id: string;
@@ -417,6 +418,7 @@ export type Database = {
           recipe_units?: string;
           rest_day_deficit?: number;
           timezone?: string;
+          timezone_auto?: boolean;
           units?: string;
           updated_at?: string;
           user_id: string;
@@ -437,6 +439,7 @@ export type Database = {
           recipe_units?: string;
           rest_day_deficit?: number;
           timezone?: string;
+          timezone_auto?: boolean;
           units?: string;
           updated_at?: string;
           user_id?: string;

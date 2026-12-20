@@ -1,6 +1,7 @@
 import "server-only";
 import { todayView, todayText } from "@/lib/connector/today";
 import { skinDayEntries, skinDayLine } from "@/lib/skin/days";
+import { localClock } from "@/lib/time/time-zone";
 import { isLoggableDate, isReadableDate } from "@/lib/meals/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
@@ -84,7 +85,13 @@ export async function getToday(
     timeZone: profile.timezone,
     fiberTarget: profile.fiber_target_g,
   });
-  return { data: view, text: todayText(view) };
+  // The time zone and local time, so Claude can tell when Forkcast's idea of
+  // "today" doesn't match the user's (set_time_zone fixes it).
+  const clock = localClock(new Date(), profile.timezone);
+  return {
+    data: { ...view, time_zone: profile.timezone, local_time: clock },
+    text: `${todayText(view)}\nTime zone: ${profile.timezone} (it's ${clock} there${date === today ? "" : `, ${today}`}).`,
+  };
 }
 
 /**

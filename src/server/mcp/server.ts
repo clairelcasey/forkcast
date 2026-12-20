@@ -52,6 +52,7 @@ import {
 } from "./recipes";
 import { runTool } from "./run-tool";
 import { logSkinTool, skinPatternsTool } from "./skin";
+import { moveMealTool, setTimeZoneTool } from "./time-zone";
 
 /** Guidance claude.ai sees when it connects (rule 5: accuracy first). */
 export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It stores meals and works out every number itself from USDA entries; never invent or estimate calories or protein yourself.
@@ -60,6 +61,7 @@ To log a new meal: ask as many questions as you need first (portion size, cooked
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in, and runs and Pilates the user tells you about through log_run and log_pilates. Pimples, breakouts and other notes go in the skin log with log_skin; skin_patterns lists foods that show up more often before flare-ups (patterns in the user's logs, not causes: never present them as medical advice). get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs (meals, weigh-ins, runs and Pilates entered by hand, skin entries) for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
+Days follow the user's time zone: get_today shows it and the local time there. If that local time doesn't match the user's, ask where they are and call set_time_zone, then offer to move the meals it lists with move_meal. A meal on the wrong day moves with move_meal.
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 const daySchema = z
@@ -288,6 +290,56 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("log_pilates", ctx, (db, user) =>
         logPilatesTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "set_time_zone",
+    {
+      title: "Set the time zone",
+      description:
+        "Sets the user's time zone (an IANA name like America/Los_Angeles), which decides what day \"today\" is and which day each log falls on. get_today shows the current one and its local time: if that doesn't match the user's own time, ask where they are and set it. The answer lists last week's meals that land on another day in the new zone; offer to move them with move_meal.",
+      inputSchema: z.object({
+        time_zone: z
+          .string()
+          .trim()
+          .min(1)
+          .max(64)
+          .describe('IANA name, e.g. "America/Los_Angeles", "Europe/London".'),
+      }),
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (input, ctx) =>
+      runTool("set_time_zone", ctx, (db, user) =>
+        setTimeZoneTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "move_meal",
+    {
+      title: "Move meals to another day",
+      description:
+        "Moves logged meals to another day (today or up to 7 days back), keeping their time of day, e.g. a dinner that landed on the next day. Ids come from recent_logs, set_time_zone or the tool that logged them. Confirm with the user first.",
+      inputSchema: z.object({
+        meals: z
+          .array(
+            z.object({
+              id: z.uuid(),
+              day: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .describe("The day it belongs to, YYYY-MM-DD."),
+            }),
+          )
+          .min(1)
+          .max(20),
+      }),
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (input, ctx) =>
+      runTool("move_meal", ctx, (db, user) =>
+        moveMealTool(db, user.userId, input),
       ),
   );
 
