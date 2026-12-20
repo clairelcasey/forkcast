@@ -11,6 +11,14 @@ import {
   SKIN_KINDS,
 } from "@/lib/skin/skin";
 import {
+  DEFAULT_LAG,
+  MAX_LAG_DAYS,
+  MAX_PATTERN_DAYS,
+  MIN_PATTERN_DAYS,
+  PATTERN_DAYS,
+  patternOptions,
+} from "@/lib/skin/patterns";
+import {
   MAX_INGREDIENTS,
   MAX_SERVINGS,
   MAX_STEP_LENGTH,
@@ -24,7 +32,7 @@ import {
   undoSchema,
 } from "@/lib/connector/logs";
 import { logLabelTool, logMealTool, searchFoodsTool } from "./foods";
-import { getToday } from "./get-today";
+import { getTodayTool } from "./get-today";
 import { getHistoryTool } from "./history";
 import {
   addWeighInTool,
@@ -74,7 +82,7 @@ export function registerTools(server: McpServer) {
     {
       title: "A day's targets and meals",
       description:
-        "One day's type, protein and calorie targets, what's been eaten, what's left, and the meals logged. Defaults to today in the user's time zone; `day` (YYYY-MM-DD) can be any past day. For several days or averages, use get_history.",
+        "One day's type, protein and calorie targets, what's been eaten, what's left, the meals logged and any skin log entries. Defaults to today in the user's time zone; `day` (YYYY-MM-DD) can be any past day. For several days or averages, use get_history.",
       inputSchema: z.object({
         day: z
           .string()
@@ -88,7 +96,9 @@ export function registerTools(server: McpServer) {
       },
     },
     ({ day }, ctx) =>
-      runTool("get_today", ctx, (db, user) => getToday(db, user.userId, day)),
+      runTool("get_today", ctx, (db, user) =>
+        getTodayTool(db, user.userId, day),
+      ),
   );
 
   server.registerTool(
@@ -341,13 +351,46 @@ export function registerTools(server: McpServer) {
     {
       title: "Skin and food patterns",
       description:
-        "Compares the skin log with the meals log over the last 90 days: foods eaten 1 to 3 days before a pimple or breakout more often than before clear days (days without a skin entry count as clear). Plain counts from the user's own logs, not causes or medical advice; say so when sharing them. Says when there isn't enough logged yet.",
-      inputSchema: z.object({}),
+        "Compares the skin log with the meals log (by default the last 90 days, foods eaten 1 to 3 days before): foods eaten before a pimple or breakout more often than before clear days (days without a skin entry count as clear). Plain counts from the user's own logs, not causes or medical advice; say so when sharing them. Says when there isn't enough logged yet.",
+      inputSchema: z.object({
+        days: z
+          .number()
+          .int()
+          .min(MIN_PATTERN_DAYS)
+          .max(MAX_PATTERN_DAYS)
+          .default(PATTERN_DAYS)
+          .describe(
+            "How many days back to look (from the first skin entry at most).",
+          ),
+        lag_from: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_LAG_DAYS)
+          .default(DEFAULT_LAG.from)
+          .describe(
+            "Foods eaten this many days before count, through lag_to. 0 = the same day.",
+          ),
+        lag_to: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_LAG_DAYS)
+          .default(DEFAULT_LAG.to),
+      }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    (_input, ctx) =>
+    (input, ctx) =>
       runTool("skin_patterns", ctx, (db, user) =>
-        skinPatternsTool(db, user.userId),
+        skinPatternsTool(
+          db,
+          user.userId,
+          patternOptions({
+            days: input.days,
+            lagFrom: input.lag_from,
+            lagTo: input.lag_to,
+          }),
+        ),
       ),
   );
 
@@ -389,7 +432,7 @@ export function registerTools(server: McpServer) {
     "get_history",
     {
       title: "Daily totals and averages",
-      description: `Every day of a range, newest first: day type, calories, protein and fiber eaten against that day's targets, and the number of meals. Plus the range's averages (protein, calories, fiber against targets, days logged, days protein was reached) and the weight trend. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call); \`more_before\` is the \`to\` for the next earlier range. Use get_today for one day's meals, recent_logs for individual entries.`,
+      description: `Every day of a range, newest first: day type, calories, protein and fiber eaten against that day's targets, and the number of meals. Plus the range's averages (protein, calories, fiber against targets, days logged, days protein was reached) and the weight trend; plus the skin log's days with entries and how many had a pimple or breakout. The last \`days\` days, or any past range with \`from\`/\`to\` (up to ${MAX_RECENT_DAYS} days per call); \`more_before\` is the \`to\` for the next earlier range. Use get_today for one day's meals, recent_logs for individual entries.`,
       inputSchema: z.object({
         days: z
           .number()
@@ -424,7 +467,7 @@ export function registerTools(server: McpServer) {
     {
       title: "Remove a log",
       description:
-        'Deletes one meal, weigh-in, hand-entered run, Pilates or strength session (kind "workout") or skin entry by its kind and id (from recent_logs or the tool that saved it). Confirm with the user first; this can\'t be undone.',
+        "Deletes one meal, weigh-in, run, Pilates or strength session entered by hand, or skin entry by its kind and id (from recent_logs or the tool that saved it). Confirm with the user first; this can't be undone.",
       inputSchema: undoSchema,
       annotations: {
         readOnlyHint: false,

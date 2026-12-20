@@ -28,7 +28,7 @@ claude.ai.
 
 | Tool                         | What it does                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `get_today`                  | The day type, protein and calorie targets, what's eaten, what's left, and the day's meals. Any past day.                       |
+| `get_today`                  | The day type, protein and calorie targets, what's eaten, what's left, the day's meals and skin entries. Any past day.          |
 | `find_saved_meals`           | Meals you've logged before, by name or nickname, or the ones you usually eat around now.                                       |
 | `log_saved_meal`             | Logs a saved meal again with its stored numbers. Half, double, etc.                                                            |
 | `search_foods`               | Searches USDA, with household measures ("1 cup = 158 g").                                                                      |
@@ -37,9 +37,9 @@ claude.ai.
 | `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
 | `log_workout`                | A Pilates or strength session (when Strava didn't record it), with your own note. The note stays in the app.                   |
-| `get_history`                | Each day of a range against its targets, plus averages and the weight trend. Up to 92 days per call.                           |
+| `get_history`                | Each day of a range against its targets, plus averages, the weight trend and skin log days. Up to 92 days per call.            |
 | `log_skin`                   | A pimple, breakout or note for the skin log (count, areas and notes optional), today or up to 7 days back.                     |
-| `skin_patterns`              | Foods eaten 1–3 days before flare-ups more often than before clear days (last 90 days, plain counts).                          |
+| `skin_patterns`              | Foods eaten before flare-ups more often than before clear days (default last 90 days, 1–3 days before; both adjustable).       |
 | `recent_logs`                | Meals, weigh-ins, hand-entered workouts (kind only) and skin entries, with ids, and the first day logged.                      |
 | `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
 | `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |

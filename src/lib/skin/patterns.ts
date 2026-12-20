@@ -9,10 +9,57 @@
 import { addDays } from "@/lib/meals/days";
 import { isFlare } from "./skin";
 
-/** How many days of history the patterns look at. */
+/** How many days of history the patterns look at, by default and at most. */
 export const PATTERN_DAYS = 90;
-/** Foods eaten 1 to LAG_DAYS days before a day count toward it. */
-export const LAG_DAYS = 3;
+export const MIN_PATTERN_DAYS = 14;
+export const MAX_PATTERN_DAYS = 365;
+/** Foods eaten `from` to `to` days before a day count toward it (0 = same day). */
+export const DEFAULT_LAG = { from: 1, to: 3 } as const;
+export const MAX_LAG_DAYS = 7;
+
+export type PatternOptions = {
+  days: number;
+  lag: { from: number; to: number };
+};
+
+export const DEFAULT_PATTERN_OPTIONS: PatternOptions = {
+  days: PATTERN_DAYS,
+  lag: DEFAULT_LAG,
+};
+
+const clampInt = (x: unknown, min: number, max: number, fallback: number) => {
+  const n = typeof x === "string" ? Number(x) : x;
+  return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max
+    ? n
+    : fallback;
+};
+
+/** Options from loose input (search params, tool input); bad values fall back. */
+export function patternOptions(input: {
+  days?: unknown;
+  lagFrom?: unknown;
+  lagTo?: unknown;
+}): PatternOptions {
+  const days = clampInt(
+    input.days,
+    MIN_PATTERN_DAYS,
+    MAX_PATTERN_DAYS,
+    PATTERN_DAYS,
+  );
+  let from = clampInt(input.lagFrom, 0, MAX_LAG_DAYS, DEFAULT_LAG.from);
+  let to = clampInt(input.lagTo, 0, MAX_LAG_DAYS, DEFAULT_LAG.to);
+  if (from > to) [from, to] = [to, from];
+  return { days, lag: { from, to } };
+}
+
+/** "1–3 days before", "the same day", "the same day to 2 days before". */
+export function lagText(lag: { from: number; to: number }): string {
+  const one = (n: number) =>
+    n === 0 ? "the same day" : `${n} day${n === 1 ? "" : "s"} before`;
+  if (lag.from === lag.to) return one(lag.from);
+  if (lag.from === 0) return `the same day to ${one(lag.to)}`;
+  return `${lag.from}–${lag.to} days before`;
+}
 export const MIN_TRACKED_DAYS = 14;
 export const MIN_FLARE_DAYS = 3;
 /** A food needs this many days with it, and without it, to be compared. */
@@ -36,6 +83,8 @@ export type FoodPattern = {
 export type SkinPatterns = {
   from: string;
   to: string;
+  /** Which days before a flare-up count, e.g. {from: 1, to: 3}. */
+  lag: { from: number; to: number };
   tracked_days: number;
   flare_days: number;
   /** Why there's nothing to compare yet, or null. */
@@ -56,8 +105,12 @@ export function foodKey(item: unknown): string | null {
 }
 
 /** The first day the patterns look at. */
-export function patternStart(today: string, firstEntry: string | null) {
-  const earliest = addDays(today, -(PATTERN_DAYS - 1));
+export function patternStart(
+  today: string,
+  firstEntry: string | null,
+  days = PATTERN_DAYS,
+) {
+  const earliest = addDays(today, -(days - 1));
   if (!firstEntry) return null;
   return firstEntry > earliest ? firstEntry : earliest;
 }
@@ -69,14 +122,17 @@ export function skinPatterns(input: {
   /** The user's first skin entry ever, or null. */
   firstEntry: string | null;
   skin: { local_date: string; kind: string }[];
-  /** Meals from LAG_DAYS days before the start, through today. */
+  /** Meals from the lag's days before the start, through today. */
   meals: { local_date: string; items: unknown }[];
+  options?: PatternOptions;
 }): SkinPatterns {
+  const { days: span, lag } = input.options ?? DEFAULT_PATTERN_OPTIONS;
   const to = input.today;
-  const from = patternStart(to, input.firstEntry);
+  const from = patternStart(to, input.firstEntry, span);
   const empty = (not_enough: string): SkinPatterns => ({
     from: from ?? to,
     to,
+    lag,
     tracked_days: 0,
     flare_days: 0,
     not_enough,
@@ -101,8 +157,8 @@ export function skinPatterns(input: {
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const foods = new Set<string>();
     let logged = false;
-    for (let lag = 1; lag <= LAG_DAYS; lag++) {
-      const before = foodsByDay.get(addDays(d, -lag));
+    for (let back = lag.from; back <= lag.to; back++) {
+      const before = foodsByDay.get(addDays(d, -back));
       if (!before) continue;
       logged = true;
       for (const f of before) foods.add(f);
@@ -111,7 +167,13 @@ export function skinPatterns(input: {
   }
 
   const flareDays = days.filter((d) => d.flare).length;
-  const base = { from, to, tracked_days: days.length, flare_days: flareDays };
+  const base = {
+    from,
+    to,
+    lag,
+    tracked_days: days.length,
+    flare_days: flareDays,
+  };
   if (days.length < MIN_TRACKED_DAYS)
     return {
       ...base,
@@ -163,14 +225,14 @@ export function skinPatterns(input: {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-/** One line per food, e.g. "Milk: 4 of 6 days after (67%) vs 10% otherwise". */
+/** One line per food, e.g. "Milk: flare-up on 4 of 6 days after eating it (67%), 10% of other days". */
 export function foodPatternLine(p: FoodPattern): string {
   const name = p.food.charAt(0).toUpperCase() + p.food.slice(1);
   return `${name}: flare-up on ${p.flares_with} of ${p.days_with} days after eating it (${pct(p.rate_with)}), ${pct(p.rate_without)} of other days`;
 }
 
 export function patternsText(p: SkinPatterns): string {
-  const head = `Skin patterns ${p.from} to ${p.to}: ${p.tracked_days} days compared, ${p.flare_days} with a pimple or breakout. Foods count when eaten 1 to ${LAG_DAYS} days before.`;
+  const head = `Skin patterns ${p.from} to ${p.to}: ${p.tracked_days} days compared, ${p.flare_days} with a pimple or breakout. Foods count when eaten ${lagText(p.lag)}.`;
   if (p.not_enough) return `${head}\n${p.not_enough}`;
   if (!p.foods.length)
     return `${head}\nNo food stands out yet. Days without a skin entry count as clear.`;

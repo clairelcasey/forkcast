@@ -222,10 +222,10 @@ export async function logWorkoutTool(
     : `${label} was already logged for ${day.date}${note !== undefined ? "; updated the note" : ""}.`;
   return {
     data: {
-      saved: { kind: "workout", id: session.id, type: input.type, created },
+      saved: { kind: input.type, id: session.id, created },
       day: dayAnswer.data,
     },
-    text: `${what} (Log id ${session.id}; undo_log with kind "workout" removes it.)\n\n${dayAnswer.text}`,
+    text: `${what} (Log id ${session.id}; undo_log with kind "${input.type}" removes it.)\n\n${dayAnswer.text}`,
   };
 }
 
@@ -367,13 +367,15 @@ export async function undoLogTool(
   input: { kind: LogKind; id: string },
 ): Promise<ToolAnswer> {
   const { data, error } =
-    input.kind === "run" || input.kind === "workout"
+    input.kind === "run" ||
+    input.kind === "pilates" ||
+    input.kind === "strength"
       ? await db
           .from("workouts")
           .delete()
           .eq("user_id", userId)
           .eq("id", input.id)
-          .in("type", input.kind === "run" ? ["run"] : ["pilates", "strength"])
+          .eq("type", input.kind)
           .eq("source", "manual")
           .select("id")
       : await db
@@ -398,7 +400,8 @@ export async function undoLogTool(
     meal: "meal",
     weigh_in: "weigh-in",
     run: "run",
-    workout: "workout",
+    pilates: "Pilates session",
+    strength: "strength session",
     skin: "skin entry",
   }[input.kind];
   return {

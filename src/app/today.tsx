@@ -10,6 +10,9 @@ import { isMonday } from "@/lib/review/weekly";
 import { readLogParam } from "@/lib/meals/log-link";
 import { mealName } from "@/lib/meals/meal-name";
 import { WeeklyReviewCard } from "./review/weekly-review-card";
+import { SkinDayCard } from "./skin/skin-day-card";
+import { skinDayEntries } from "@/lib/skin/days";
+import { skinLogs } from "@/server/skin";
 import { weightSummary } from "@/server/weight";
 import { stravaStatus } from "@/server/strava";
 import { stravaConfigured } from "@/server/strava/client";
@@ -108,6 +111,7 @@ export async function Today({
     strava,
     { data: sessions },
     { data: manualRuns },
+    skinRows,
   ] = await Promise.all([
     showReview
       ? lastWeekReview(
@@ -145,6 +149,7 @@ export async function Today({
       .eq("type", "run")
       .eq("source", "manual")
       .order("started_at", { ascending: true }),
+    skinLogs(user.id, { from: date, to: date }),
   ]);
 
   const rows = meals ?? [];
@@ -225,6 +230,8 @@ export async function Today({
           timeZone={profile.timezone}
           isToday={isToday}
         />
+
+        <SkinDayCard entries={skinDayEntries(skinRows)} />
 
         <TrainingCard
           stravaAvailable={stravaConfigured() && !profile.is_demo}

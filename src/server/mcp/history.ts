@@ -7,9 +7,11 @@ import {
   DEFAULT_HISTORY_DAYS,
 } from "@/lib/connector/history";
 import { logRange } from "@/lib/connector/logs";
+import { skinHistory, skinHistoryLines } from "@/lib/skin/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { rangeReview } from "@/server/review";
+import { firstSkinEntry, skinLogs } from "@/server/skin";
 import { weightSummary } from "@/server/weight";
 import { ToolError, type ToolAnswer } from "./run-tool";
 
@@ -43,35 +45,40 @@ export async function getHistoryTool(
     today,
     Number(profile.max_loss_lb_per_week),
   );
-  const [{ review, logs, targets }, first] = await Promise.all([
-    rangeReview(
-      userId,
-      { start: range.from, end: range.to },
-      {
-        ...profile,
-        units: profile.units === "metric" ? "metric" : "imperial",
-        long_run_distance_m: Number(profile.long_run_distance_m),
-      },
-      {
-        estimatedBaseline: weight.maintenance,
-        lossCorrection: weight.lossCorrection,
-      },
-      profile.fiber_target_g,
-    ),
-    db
-      .from("meal_logs")
-      .select("local_date")
-      .eq("user_id", userId)
-      .order("local_date", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  const [{ review, logs, targets }, first, skinRows, firstSkin] =
+    await Promise.all([
+      rangeReview(
+        userId,
+        { start: range.from, end: range.to },
+        {
+          ...profile,
+          units: profile.units === "metric" ? "metric" : "imperial",
+          long_run_distance_m: Number(profile.long_run_distance_m),
+        },
+        {
+          estimatedBaseline: weight.maintenance,
+          lossCorrection: weight.lossCorrection,
+        },
+        profile.fiber_target_g,
+      ),
+      db
+        .from("meal_logs")
+        .select("local_date")
+        .eq("user_id", userId)
+        .order("local_date", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+      skinLogs(userId, range, 1000),
+      firstSkinEntry(userId),
+    ]);
   if (first.error) throw new Error(`meal_logs: ${first.error.code}`);
 
   const first_meal_logged = first.data?.local_date ?? null;
   const days = historyDays(range, logs, targets);
   const summary = historySummary(days, review);
   const more_before = historyMoreBefore(range.from, first_meal_logged);
+  const skin = skinHistory(range, skinRows, firstSkin);
+  const skinLines = skinHistoryLines(skin);
   return {
     data: {
       today,
@@ -81,13 +88,17 @@ export async function getHistoryTool(
       more_before,
       summary,
       days,
+      skin,
     },
-    text: historyRangeText({
-      range,
-      first_meal_logged,
-      summary,
-      days,
-      more_before,
-    }),
+    text: [
+      historyRangeText({
+        range,
+        first_meal_logged,
+        summary,
+        days,
+        more_before,
+      }),
+      ...skinLines,
+    ].join("\n"),
   };
 }

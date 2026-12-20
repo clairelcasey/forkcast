@@ -107,12 +107,12 @@ export const shownWeight = (kg: number, unit: WeightUnit) =>
 
 // Recent logs and undo.
 
-/** "workout" is a Pilates or strength session entered by hand. */
 export const LOG_KINDS = [
   "meal",
   "weigh_in",
   "run",
-  "workout",
+  "pilates",
+  "strength",
   "skin",
 ] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
@@ -182,7 +182,7 @@ export function recentWorkout(r: {
 }): RecentEntry {
   const session = isManualSessionType(r.type) ? r.type : null;
   return {
-    kind: session ? "workout" : "run",
+    kind: session ?? "run",
     id: r.id,
     date: r.local_date,
     at: r.started_at,

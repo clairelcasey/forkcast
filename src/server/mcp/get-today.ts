@@ -1,9 +1,11 @@
 import "server-only";
 import { todayView, todayText } from "@/lib/connector/today";
+import { skinDayEntries, skinDayLine } from "@/lib/skin/days";
 import { isLoggableDate, isReadableDate } from "@/lib/meals/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { targetsForDate } from "@/server/day-targets";
+import { skinLogs } from "@/server/skin";
 import { weightSummary } from "@/server/weight";
 import { ToolError, type ToolAnswer } from "./run-tool";
 
@@ -83,4 +85,23 @@ export async function getToday(
     fiberTarget: profile.fiber_target_g,
   });
   return { data: view, text: todayText(view) };
+}
+
+/**
+ * The get_today tool: getToday plus the day's skin log entries, so Claude
+ * sees them beside the meals. (Write tools' answers use getToday alone.)
+ */
+export async function getTodayTool(
+  db: DbClient,
+  userId: string,
+  day: string | undefined,
+): Promise<ToolAnswer> {
+  const answer = await getToday(db, userId, day);
+  const date = String(answer.data.date);
+  const skin = skinDayEntries(await skinLogs(userId, { from: date, to: date }));
+  const line = skinDayLine(skin);
+  return {
+    data: { ...answer.data, skin },
+    text: line ? `${answer.text}\n${line}` : answer.text,
+  };
 }

@@ -157,7 +157,7 @@ describe("recent logs", () => {
       via: "connector",
     });
     expect(strength).toEqual({
-      kind: "workout",
+      kind: "strength",
       id: "d",
       date: "2026-12-03",
       at: "2026-12-03T15:00:00Z",
@@ -181,8 +181,9 @@ describe("recent logs", () => {
   it("accepts only known kinds and uuids for undo", () => {
     const id = "6f1c1c1e-2b6a-4f5e-9d63-3c1a3b0f1a2b";
     expect(undoSchema.safeParse({ kind: "meal", id }).success).toBe(true);
-    expect(undoSchema.safeParse({ kind: "workout", id }).success).toBe(true);
-    expect(undoSchema.safeParse({ kind: "pilates", id }).success).toBe(false);
+    expect(undoSchema.safeParse({ kind: "pilates", id }).success).toBe(true);
+    expect(undoSchema.safeParse({ kind: "strength", id }).success).toBe(true);
+    expect(undoSchema.safeParse({ kind: "strava", id }).success).toBe(false);
     expect(undoSchema.safeParse({ kind: "meal", id: "1" }).success).toBe(false);
   });
 });
