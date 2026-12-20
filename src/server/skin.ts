@@ -2,8 +2,9 @@ import "server-only";
 import { addDays, atSameTimeOn } from "@/lib/meals/days";
 import { createClient } from "@/lib/supabase/server";
 import {
-  LAG_DAYS,
+  DEFAULT_PATTERN_OPTIONS,
   patternStart,
+  type PatternOptions,
   skinPatterns,
   type SkinPatterns,
 } from "@/lib/skin/patterns";
@@ -71,45 +72,74 @@ export async function deleteSkinLog(userId: string, id: string) {
   return (data?.length ?? 0) > 0;
 }
 
-/** Foods more common before flare-ups, from the user's own logs. */
-export async function getSkinPatterns(
-  userId: string,
-  today: string,
-): Promise<SkinPatterns> {
+const PAGE = 1000;
+/** Upper bound on rows read (one user; far above real use). */
+const MAX_ROWS = 20_000;
+
+/** Reads every page of a query (PostgREST returns at most 1000 rows). */
+async function readAll<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { code: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new Error(`skin query: ${error.code}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
+}
+
+/** The user's first skin entry ever, or null. */
+export async function firstSkinEntry(userId: string): Promise<string | null> {
   const supabase = await createClient();
-  const { data: first, error: firstError } = await supabase
+  const { data, error } = await supabase
     .from("skin_logs")
     .select("local_date")
     .eq("user_id", userId)
     .order("local_date", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (firstError) throw new Error(`skin_logs first: ${firstError.code}`);
-  const firstEntry = first?.local_date ?? null;
-  const from = patternStart(today, firstEntry);
-  if (!from) return skinPatterns({ today, firstEntry, skin: [], meals: [] });
+  if (error) throw new Error(`skin_logs first: ${error.code}`);
+  return data?.local_date ?? null;
+}
+
+/** Foods more common before flare-ups, from the user's own logs. */
+export async function getSkinPatterns(
+  userId: string,
+  today: string,
+  options: PatternOptions = DEFAULT_PATTERN_OPTIONS,
+): Promise<SkinPatterns> {
+  const supabase = await createClient();
+  const firstEntry = await firstSkinEntry(userId);
+  const from = patternStart(today, firstEntry, options.days);
+  if (!from)
+    return skinPatterns({ today, firstEntry, skin: [], meals: [], options });
 
   const [skin, meals] = await Promise.all([
-    supabase
-      .from("skin_logs")
-      .select("local_date, kind")
-      .eq("user_id", userId)
-      .gte("local_date", from)
-      .lte("local_date", today),
-    supabase
-      .from("meal_logs")
-      .select("local_date, items")
-      .eq("user_id", userId)
-      .gte("local_date", addDays(from, -LAG_DAYS))
-      .lte("local_date", today)
-      .limit(2000),
+    readAll((a, b) =>
+      supabase
+        .from("skin_logs")
+        .select("local_date, kind")
+        .eq("user_id", userId)
+        .gte("local_date", from)
+        .lte("local_date", today)
+        .order("id")
+        .range(a, b),
+    ),
+    readAll((a, b) =>
+      supabase
+        .from("meal_logs")
+        .select("local_date, items")
+        .eq("user_id", userId)
+        .gte("local_date", addDays(from, -options.lag.to))
+        .lte("local_date", today)
+        .order("id")
+        .range(a, b),
+    ),
   ]);
-  if (skin.error) throw new Error(`skin patterns: ${skin.error.code}`);
-  if (meals.error) throw new Error(`skin patterns meals: ${meals.error.code}`);
-  return skinPatterns({
-    today,
-    firstEntry,
-    skin: skin.data ?? [],
-    meals: meals.data ?? [],
-  });
+  return skinPatterns({ today, firstEntry, skin, meals, options });
 }

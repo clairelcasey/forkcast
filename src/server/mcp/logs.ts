@@ -3,6 +3,7 @@ import {
   historyText,
   logRange,
   recentMeal,
+  recentPilates,
   recentRun,
   recentSkin,
   recentWeighIn,
@@ -184,13 +185,60 @@ export async function logRunTool(
   };
 }
 
+/**
+ * "I did Pilates" for a day (once per day, as in the app), which can make it
+ * a Pilates or strength day. The answer gives the day type and targets only
+ * (rule 3).
+ */
+export async function logPilatesTool(
+  db: DbClient,
+  userId: string,
+  input: { day?: string },
+): Promise<ToolAnswer> {
+  const day = await resolveDay(db, userId, input.day);
+  const { data: existing, error: findError } = await db
+    .from("workouts")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("local_date", day.date)
+    .eq("type", "pilates")
+    .eq("source", "manual")
+    .limit(1);
+  if (findError) throw new Error(`workouts select: ${findError.code}`);
+  let id = existing?.[0]?.id;
+  const already = id !== undefined;
+  if (!id) {
+    const { data, error } = await db
+      .from("workouts")
+      .insert({
+        user_id: userId,
+        type: "pilates",
+        started_at: day.loggedAt.toISOString(),
+        local_date: day.date,
+        source: "manual",
+      })
+      .select("id")
+      .single();
+    if (error || !data) throw new Error(`workouts insert: ${error?.code}`);
+    id = data.id;
+  }
+  const dayAnswer = await getToday(db, userId, day.date);
+  return {
+    data: {
+      saved: { kind: "pilates", id, already_logged: already },
+      day: dayAnswer.data,
+    },
+    text: `${already ? `Pilates was already logged for ${day.date}.` : `Saved Pilates for ${day.date}.`} (Log id ${id}; undo_log with kind "pilates" removes it.)\n\n${dayAnswer.text}`,
+  };
+}
+
 /** Rows past `limit` mean more exist: the date of the first one left out. */
 function cutDate<T>(rows: T[], limit: number, date: (row: T) => string) {
   return rows.length > limit ? date(rows[limit]) : null;
 }
 
 /**
- * Meals, weigh-ins, hand-entered runs and skin entries for a range of days (issue #84):
+ * Meals, weigh-ins, hand-entered runs and Pilates, and skin entries for a range of days (issue #84):
  * the last `days` days, or `from`–`to`. Whole days only; `more_before`
  * pages back when a range holds more than one answer's worth.
  */
@@ -207,7 +255,7 @@ export async function recentLogsTool(
   // A day either side for weigh-ins, which are filtered by local date below.
   const fromInstant = new Date(`${addDays(from, -1)}T00:00:00Z`);
   const toInstant = new Date(`${addDays(to, 2)}T00:00:00Z`);
-  const [meals, weighIns, runs, skin, first] = await Promise.all([
+  const [meals, weighIns, runs, pilates, skin, first] = await Promise.all([
     db
       .from("meal_logs")
       .select(
@@ -238,6 +286,16 @@ export async function recentLogsTool(
       .order("local_date", { ascending: false })
       .limit(RECENT_LIMITS.runs + 1),
     db
+      .from("workouts")
+      .select("id, local_date, started_at")
+      .eq("user_id", userId)
+      .eq("type", "pilates")
+      .eq("source", "manual")
+      .gte("local_date", from)
+      .lte("local_date", to)
+      .order("local_date", { ascending: false })
+      .limit(RECENT_LIMITS.pilates + 1),
+    db
       .from("skin_logs")
       .select("id, local_date, logged_at, kind, count, areas, note, via")
       .eq("user_id", userId)
@@ -254,7 +312,7 @@ export async function recentLogsTool(
       .limit(1)
       .maybeSingle(),
   ]);
-  for (const r of [meals, weighIns, runs, skin, first])
+  for (const r of [meals, weighIns, runs, pilates, skin, first])
     if (r.error) throw new Error(`recent logs: ${r.error.code}`);
   const unit = weightUnit(profile.units);
   // Local dates for every row the query returned, in range or not.
@@ -278,6 +336,7 @@ export async function recentLogsTool(
   const mealRows = meals.data ?? [];
   const runRows = runs.data ?? [];
   const skinRows = skin.data ?? [];
+  const pilatesRows = pilates.data ?? [];
   const { entries, more_before } = wholeDays(
     sortRecent([
       ...mealRows.slice(0, RECENT_LIMITS.meals).map((m) =>
@@ -289,12 +348,14 @@ export async function recentLogsTool(
       ),
       ...weighInRows,
       ...runRows.slice(0, RECENT_LIMITS.runs).map(recentRun),
+      ...pilatesRows.slice(0, RECENT_LIMITS.pilates).map(recentPilates),
       ...skinRows.slice(0, RECENT_LIMITS.skin).map(recentSkin),
     ]),
     [
       cutDate(mealRows, RECENT_LIMITS.meals, (m) => m.local_date),
       weighInCut,
       cutDate(runRows, RECENT_LIMITS.runs, (r) => r.local_date),
+      cutDate(pilatesRows, RECENT_LIMITS.pilates, (r) => r.local_date),
       cutDate(skinRows, RECENT_LIMITS.skin, (r) => r.local_date),
     ],
   );
@@ -321,13 +382,13 @@ export async function undoLogTool(
   input: { kind: LogKind; id: string },
 ): Promise<ToolAnswer> {
   const { data, error } =
-    input.kind === "run"
+    input.kind === "run" || input.kind === "pilates"
       ? await db
           .from("workouts")
           .delete()
           .eq("user_id", userId)
           .eq("id", input.id)
-          .eq("type", "run")
+          .eq("type", input.kind)
           .eq("source", "manual")
           .select("id")
       : await db
@@ -352,6 +413,7 @@ export async function undoLogTool(
     meal: "meal",
     weigh_in: "weigh-in",
     run: "run",
+    pilates: "Pilates session",
     skin: "skin entry",
   }[input.kind];
   return {

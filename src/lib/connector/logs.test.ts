@@ -6,6 +6,7 @@ import {
   logRange,
   MAX_RECENT_DAYS,
   recentMeal,
+  recentPilates,
   recentRun,
   recentSkin,
   recentText,
@@ -154,7 +155,7 @@ describe("recent logs", () => {
   it("accepts only known kinds and uuids for undo", () => {
     const id = "6f1c1c1e-2b6a-4f5e-9d63-3c1a3b0f1a2b";
     expect(undoSchema.safeParse({ kind: "meal", id }).success).toBe(true);
-    expect(undoSchema.safeParse({ kind: "pilates", id }).success).toBe(false);
+    expect(undoSchema.safeParse({ kind: "strava", id }).success).toBe(false);
     expect(undoSchema.safeParse({ kind: "meal", id: "1" }).success).toBe(false);
   });
 });
@@ -298,6 +299,31 @@ describe("recentSkin", () => {
     expect(
       undoSchema.safeParse({
         kind: "skin",
+        id: "6f1f8f0e-2b1a-4c47-9d0b-3b1b2f7a9c11",
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("recentPilates", () => {
+  it("lists Pilates without any workout details", () => {
+    expect(
+      recentPilates({
+        id: "p1",
+        local_date: "2026-12-17",
+        started_at: "2026-12-17T18:00:00Z",
+      }),
+    ).toEqual({
+      kind: "pilates",
+      id: "p1",
+      date: "2026-12-17",
+      at: "2026-12-17T18:00:00Z",
+      what: "Pilates entered by hand",
+      from_claude: false,
+    });
+    expect(
+      undoSchema.safeParse({
+        kind: "pilates",
         id: "6f1f8f0e-2b1a-4c47-9d0b-3b1b2f7a9c11",
       }).success,
     ).toBe(true);

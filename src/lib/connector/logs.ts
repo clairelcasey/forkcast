@@ -106,7 +106,13 @@ export const shownWeight = (kg: number, unit: WeightUnit) =>
 
 // Recent logs and undo.
 
-export const LOG_KINDS = ["meal", "weigh_in", "run", "skin"] as const;
+export const LOG_KINDS = [
+  "meal",
+  "weigh_in",
+  "run",
+  "pilates",
+  "skin",
+] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
 
 export const undoSchema = z.object({
@@ -177,6 +183,22 @@ export function recentRun(r: {
   };
 }
 
+/** Pilates entered by hand (the app's "I did Pilates" or log_pilates). */
+export function recentPilates(p: {
+  id: string;
+  local_date: string;
+  started_at: string;
+}): RecentEntry {
+  return {
+    kind: "pilates",
+    id: p.id,
+    date: p.local_date,
+    at: p.started_at,
+    what: "Pilates entered by hand",
+    from_claude: false,
+  };
+}
+
 /** A skin log entry (pimple, breakout or note). */
 export function recentSkin(s: {
   id: string;
@@ -224,6 +246,7 @@ export const RECENT_LIMITS = {
   meals: 150,
   weighIns: 60,
   runs: 60,
+  pilates: 60,
   skin: 100,
 } as const;
 

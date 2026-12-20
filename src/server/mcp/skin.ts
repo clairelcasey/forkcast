@@ -1,5 +1,5 @@
 import "server-only";
-import { patternsText } from "@/lib/skin/patterns";
+import { patternsText, type PatternOptions } from "@/lib/skin/patterns";
 import {
   skinEntrySchema,
   skinText,
@@ -43,8 +43,9 @@ export async function logSkinTool(
 export async function skinPatternsTool(
   db: DbClient,
   userId: string,
+  options: PatternOptions,
 ): Promise<ToolAnswer> {
   const { today } = await resolveDay(db, userId);
-  const patterns = await getSkinPatterns(userId, today);
+  const patterns = await getSkinPatterns(userId, today, options);
   return { data: { ...patterns }, text: patternsText(patterns) };
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/meals/days";
 import {
   foodKey,
+  lagText,
+  patternOptions,
   patternsText,
   patternStart,
   PATTERN_DAYS,
@@ -102,5 +104,73 @@ describe("skinPatterns", () => {
     });
     // Days up to start+12 still have a logged day within 3 days before.
     expect(p.tracked_days).toBe(13);
+  });
+});
+
+describe("patternOptions", () => {
+  it("defaults, clamps bad values and orders the lag", () => {
+    expect(patternOptions({})).toEqual({ days: 90, lag: { from: 1, to: 3 } });
+    expect(patternOptions({ days: "30", lagFrom: "0", lagTo: "0" })).toEqual({
+      days: 30,
+      lag: { from: 0, to: 0 },
+    });
+    expect(patternOptions({ days: 5, lagFrom: 9, lagTo: "x" })).toEqual({
+      days: 90,
+      lag: { from: 1, to: 3 },
+    });
+    expect(patternOptions({ lagFrom: 4, lagTo: 2 }).lag).toEqual({
+      from: 2,
+      to: 4,
+    });
+  });
+});
+
+describe("lagText", () => {
+  it("reads naturally", () => {
+    expect(lagText({ from: 0, to: 0 })).toBe("the same day");
+    expect(lagText({ from: 1, to: 1 })).toBe("1 day before");
+    expect(lagText({ from: 1, to: 3 })).toBe("1–3 days before");
+    expect(lagText({ from: 0, to: 2 })).toBe("the same day to 2 days before");
+  });
+});
+
+describe("skinPatterns with options", () => {
+  // A pimple the same day as every "chips" day; nothing else differs.
+  const start = addDays(today, -19);
+  const meals: { local_date: string; items: unknown[] }[] = [];
+  const skin = [{ local_date: start, kind: "note" }];
+  for (let i = 0; i < 20; i++) {
+    const d = addDays(start, i);
+    const items = [item("Oats")];
+    if (i % 4 === 0) {
+      items.push(item("Chips"));
+      skin.push({ local_date: d, kind: "pimple" });
+    }
+    meals.push({ local_date: d, items });
+  }
+  it("finds same-day foods only with a same-day window", () => {
+    const same = skinPatterns({
+      today,
+      firstEntry: start,
+      skin,
+      meals,
+      options: { days: 90, lag: { from: 0, to: 0 } },
+    });
+    expect(same.lag).toEqual({ from: 0, to: 0 });
+    expect(same.foods.map((f) => f.food)).toEqual(["chips"]);
+    expect(same.foods[0].rate_with).toBe(1);
+    const before = skinPatterns({ today, firstEntry: start, skin, meals });
+    expect(before.foods.map((f) => f.food)).not.toContain("chips");
+  });
+  it("limits the period to `days`", () => {
+    const p = skinPatterns({
+      today,
+      firstEntry: start,
+      skin,
+      meals,
+      options: { days: 14, lag: { from: 0, to: 0 } },
+    });
+    expect(p.from).toBe(addDays(today, -13));
+    expect(p.tracked_days).toBe(14);
   });
 });
