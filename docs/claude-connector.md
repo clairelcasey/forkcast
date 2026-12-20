@@ -36,11 +36,11 @@ claude.ai.
 | `log_label_item`             | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.                              |
 | `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
+| `log_workout`                | A Pilates or strength session (when Strava didn't record it), with your own note. The note stays in the app.                   |
 | `get_history`                | Each day of a range against its targets, plus averages, the weight trend and skin log days. Up to 92 days per call.            |
-| `log_pilates`                | Pilates the user did (once per day), today or up to 7 days back. Answers show only the day type and targets.                   |
 | `log_skin`                   | A pimple, breakout or note for the skin log (count, areas and notes optional), today or up to 7 days back.                     |
 | `skin_patterns`              | Foods eaten before flare-ups more often than before clear days (default last 90 days, 1–3 days before; both adjustable).       |
-| `recent_logs`                | Meals, weigh-ins, runs and Pilates entered by hand, and skin entries for any range, with ids, and the first day logged.        |
+| `recent_logs`                | Meals, weigh-ins, hand-entered workouts (kind only) and skin entries, with ids, and the first day logged.                      |
 | `undo_log`                   | Removes one of those. Claude asks first.                                                                                       |
 | `preview_recipe`             | A recipe's numbers before saving: each ingredient line with its USDA entry and numbers for the whole recipe, plus one serving. |
 | `save_recipe`                | Saves a recipe (link, picture link, title, yield, servings, ingredient lines, your notes) and a saved meal for one serving.    |
@@ -48,7 +48,9 @@ claude.ai.
 | `update_recipe_servings`     | Changes how many servings a recipe makes; earlier logs keep their numbers.                                                     |
 
 What Claude never gets: workouts or Strava data (it sees only the day type
-and the targets), and nothing from another account. Every call runs as you,
+and the targets; a hand-entered session shows up in `recent_logs` only as
+"Strength session entered by hand", never with its note or a distance), and
+nothing from another account. Every call runs as you,
 under row-level security, and is recorded in `connector_calls` (tool, ok or
 error, time taken; never what you typed).
 

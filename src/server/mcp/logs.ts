@@ -3,8 +3,7 @@ import {
   historyText,
   logRange,
   recentMeal,
-  recentPilates,
-  recentRun,
+  recentWorkout,
   recentSkin,
   recentWeighIn,
   RECENT_LIMITS,
@@ -25,7 +24,14 @@ import { addDays } from "@/lib/meals/days";
 import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { parseDistance, runCaloriesEstimate } from "@/lib/targets/manual-run";
+import {
+  cleanNote,
+  MAX_WORKOUT_NOTE,
+  SESSION_LABELS,
+  type ManualSessionType,
+} from "@/lib/workouts/manual";
 import { searchSavedMeals, suggestedSavedMeals } from "@/server/saved-meals";
+import { saveManualSession } from "@/server/workouts";
 import { resolveDay, saveConnectorMeal } from "./foods";
 import { getToday } from "./get-today";
 import { ToolError, type ToolAnswer } from "./run-tool";
@@ -174,6 +180,7 @@ export async function logRunTool(
         weighIn ? Number(weighIn.weight_kg) : null,
       ),
       source: "manual",
+      via: "connector",
     })
     .select("id")
     .single();
@@ -186,49 +193,39 @@ export async function logRunTool(
 }
 
 /**
- * "I did Pilates" for a day (once per day, as in the app), which can make it
- * a Pilates or strength day. The answer gives the day type and targets only
- * (rule 3).
+ * A Pilates or strength session the user tells you about (once per type per
+ * day; again replaces the note). The note is stored for the user's app only:
+ * the answer gives the day type and targets, never the note (rule 3).
  */
-export async function logPilatesTool(
+export async function logWorkoutTool(
   db: DbClient,
   userId: string,
-  input: { day?: string },
+  input: { type: ManualSessionType; note?: string; day?: string },
 ): Promise<ToolAnswer> {
   const day = await resolveDay(db, userId, input.day);
-  const { data: existing, error: findError } = await db
-    .from("workouts")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("local_date", day.date)
-    .eq("type", "pilates")
-    .eq("source", "manual")
-    .limit(1);
-  if (findError) throw new Error(`workouts select: ${findError.code}`);
-  let id = existing?.[0]?.id;
-  const already = id !== undefined;
-  if (!id) {
-    const { data, error } = await db
-      .from("workouts")
-      .insert({
-        user_id: userId,
-        type: "pilates",
-        started_at: day.loggedAt.toISOString(),
-        local_date: day.date,
-        source: "manual",
-      })
-      .select("id")
-      .single();
-    if (error || !data) throw new Error(`workouts insert: ${error?.code}`);
-    id = data.id;
-  }
+  const note = input.note === undefined ? undefined : cleanNote(input.note);
+  if (note === undefined && input.note !== undefined)
+    throw new ToolError(
+      `Keep the note under ${MAX_WORKOUT_NOTE} characters.`,
+      "bad_note",
+    );
+  const { session, created } = await saveManualSession(userId, {
+    type: input.type,
+    date: day.date,
+    note,
+    via: "connector",
+  });
   const dayAnswer = await getToday(db, userId, day.date);
+  const label = SESSION_LABELS[input.type];
+  const what = created
+    ? `Saved the ${input.type === "pilates" ? "Pilates" : "strength"} session for ${day.date}.`
+    : `${label} was already logged for ${day.date}${note !== undefined ? "; updated the note" : ""}.`;
   return {
     data: {
-      saved: { kind: "pilates", id, already_logged: already },
+      saved: { kind: input.type, id: session.id, created },
       day: dayAnswer.data,
     },
-    text: `${already ? `Pilates was already logged for ${day.date}.` : `Saved Pilates for ${day.date}.`} (Log id ${id}; undo_log with kind "pilates" removes it.)\n\n${dayAnswer.text}`,
+    text: `${what} (Log id ${session.id}; undo_log with kind "${input.type}" removes it.)\n\n${dayAnswer.text}`,
   };
 }
 
@@ -238,7 +235,7 @@ function cutDate<T>(rows: T[], limit: number, date: (row: T) => string) {
 }
 
 /**
- * Meals, weigh-ins, hand-entered runs and Pilates, and skin entries for a range of days (issue #84):
+ * Meals, weigh-ins, hand-entered workouts and skin entries for a range of days (issue #84):
  * the last `days` days, or `from`–`to`. Whole days only; `more_before`
  * pages back when a range holds more than one answer's worth.
  */
@@ -255,7 +252,7 @@ export async function recentLogsTool(
   // A day either side for weigh-ins, which are filtered by local date below.
   const fromInstant = new Date(`${addDays(from, -1)}T00:00:00Z`);
   const toInstant = new Date(`${addDays(to, 2)}T00:00:00Z`);
-  const [meals, weighIns, runs, pilates, skin, first] = await Promise.all([
+  const [meals, weighIns, workouts, skin, first] = await Promise.all([
     db
       .from("meal_logs")
       .select(
@@ -277,24 +274,15 @@ export async function recentLogsTool(
       .limit(RECENT_LIMITS.weighIns + 1),
     db
       .from("workouts")
-      .select("id, local_date, started_at")
+      .select("id, local_date, started_at, type, via")
       .eq("user_id", userId)
-      .eq("type", "run")
+      .in("type", ["run", "pilates", "strength"])
       .eq("source", "manual")
       .gte("local_date", from)
       .lte("local_date", to)
       .order("local_date", { ascending: false })
-      .limit(RECENT_LIMITS.runs + 1),
-    db
-      .from("workouts")
-      .select("id, local_date, started_at")
-      .eq("user_id", userId)
-      .eq("type", "pilates")
-      .eq("source", "manual")
-      .gte("local_date", from)
-      .lte("local_date", to)
-      .order("local_date", { ascending: false })
-      .limit(RECENT_LIMITS.pilates + 1),
+      .order("started_at", { ascending: false })
+      .limit(RECENT_LIMITS.workouts + 1),
     db
       .from("skin_logs")
       .select("id, local_date, logged_at, kind, count, areas, note, via")
@@ -312,7 +300,7 @@ export async function recentLogsTool(
       .limit(1)
       .maybeSingle(),
   ]);
-  for (const r of [meals, weighIns, runs, pilates, skin, first])
+  for (const r of [meals, weighIns, workouts, skin, first])
     if (r.error) throw new Error(`recent logs: ${r.error.code}`);
   const unit = weightUnit(profile.units);
   // Local dates for every row the query returned, in range or not.
@@ -334,9 +322,8 @@ export async function recentLogsTool(
       ? weighInAll[RECENT_LIMITS.weighIns].date
       : null;
   const mealRows = meals.data ?? [];
-  const runRows = runs.data ?? [];
+  const workoutRows = workouts.data ?? [];
   const skinRows = skin.data ?? [];
-  const pilatesRows = pilates.data ?? [];
   const { entries, more_before } = wholeDays(
     sortRecent([
       ...mealRows.slice(0, RECENT_LIMITS.meals).map((m) =>
@@ -347,15 +334,13 @@ export async function recentLogsTool(
         }),
       ),
       ...weighInRows,
-      ...runRows.slice(0, RECENT_LIMITS.runs).map(recentRun),
-      ...pilatesRows.slice(0, RECENT_LIMITS.pilates).map(recentPilates),
+      ...workoutRows.slice(0, RECENT_LIMITS.workouts).map(recentWorkout),
       ...skinRows.slice(0, RECENT_LIMITS.skin).map(recentSkin),
     ]),
     [
       cutDate(mealRows, RECENT_LIMITS.meals, (m) => m.local_date),
       weighInCut,
-      cutDate(runRows, RECENT_LIMITS.runs, (r) => r.local_date),
-      cutDate(pilatesRows, RECENT_LIMITS.pilates, (r) => r.local_date),
+      cutDate(workoutRows, RECENT_LIMITS.workouts, (r) => r.local_date),
       cutDate(skinRows, RECENT_LIMITS.skin, (r) => r.local_date),
     ],
   );
@@ -373,8 +358,8 @@ export async function recentLogsTool(
 }
 
 /**
- * Deletes one of the user's own logs. Runs only those entered by hand; Strava
- * activities are managed in the app.
+ * Deletes one of the user's own logs. Workouts only those entered by hand;
+ * Strava activities are managed in the app.
  */
 export async function undoLogTool(
   db: DbClient,
@@ -382,7 +367,9 @@ export async function undoLogTool(
   input: { kind: LogKind; id: string },
 ): Promise<ToolAnswer> {
   const { data, error } =
-    input.kind === "run" || input.kind === "pilates"
+    input.kind === "run" ||
+    input.kind === "pilates" ||
+    input.kind === "strength"
       ? await db
           .from("workouts")
           .delete()
@@ -414,6 +401,7 @@ export async function undoLogTool(
     weigh_in: "weigh-in",
     run: "run",
     pilates: "Pilates session",
+    strength: "strength session",
     skin: "skin entry",
   }[input.kind];
   return {

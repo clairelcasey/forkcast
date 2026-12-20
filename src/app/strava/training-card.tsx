@@ -6,13 +6,27 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatRunDistance, type DistanceUnit } from "@/lib/targets/manual-run";
 import {
+  MANUAL_SESSION_TYPES,
+  MAX_WORKOUT_NOTE,
+  SESSION_BUTTONS,
+  SESSION_LABELS,
+  type ManualSessionType,
+} from "@/lib/workouts/manual";
+import {
   disconnectStravaAction,
-  logPilatesToday,
   logRunToday,
+  logSessionToday,
   removeManualRun,
-  removePilatesToday,
+  removeSessionToday,
+  saveSessionNote,
   syncStravaNow,
 } from "./actions";
+
+export type SessionToday = {
+  id: string;
+  type: ManualSessionType;
+  note: string | null;
+};
 
 const STALE_MS = 60 * 60 * 1000;
 
@@ -28,7 +42,7 @@ export function TrainingCard({
   stravaAvailable,
   connected,
   lastSyncedAt,
-  pilatesToday,
+  sessions,
   runsToday,
   distanceUnit,
   date,
@@ -38,7 +52,8 @@ export function TrainingCard({
   stravaAvailable: boolean;
   connected: boolean;
   lastSyncedAt: string | null;
-  pilatesToday: boolean;
+  /** Pilates and strength sessions entered by hand that day. */
+  sessions: SessionToday[];
   /** Runs entered by hand today. */
   runsToday: { id: string; distance_m: number }[];
   distanceUnit: DistanceUnit;
@@ -192,29 +207,38 @@ export function TrainingCard({
           </Button>
         )}
 
-        {pilatesToday ? (
-          <p className="flex items-center justify-between text-sm">
-            <span>{isToday ? "Pilates logged today." : "Pilates logged."}</span>
-            <Button
-              type="button"
-              variant="link"
-              className="h-auto p-0"
-              disabled={pending}
-              onClick={() => startTransition(() => removePilatesToday(date))}
-            >
-              Remove
-            </Button>
-          </p>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
+        {sessions.map((session) => (
+          <SessionRow
+            key={session.id}
+            session={session}
+            isToday={isToday}
             disabled={pending}
-            onClick={() => startTransition(() => logPilatesToday(date))}
-          >
-            I did Pilates
-          </Button>
-        )}
+            onRemove={() =>
+              startTransition(() => removeSessionToday(session.type, date))
+            }
+          />
+        ))}
+        {MANUAL_SESSION_TYPES.some(
+          (type) => !sessions.some((s) => s.type === type),
+        ) ? (
+          <div className="grid grid-cols-2 gap-2">
+            {MANUAL_SESSION_TYPES.filter(
+              (type) => !sessions.some((s) => s.type === type),
+            ).map((type) => (
+              <Button
+                key={type}
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() =>
+                  startTransition(() => logSessionToday(type, date))
+                }
+              >
+                {SESSION_BUTTONS[type]}
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
         {note ? (
           <p role="status" className="text-sm text-muted-foreground">
@@ -239,6 +263,114 @@ export function TrainingCard({
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** A logged Pilates or strength session, with its optional note. */
+function SessionRow({
+  session,
+  isToday,
+  disabled,
+  onRemove,
+}: {
+  session: SessionToday;
+  isToday: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(session.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const label = SESSION_LABELS[session.type];
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const result = await saveSessionNote(session.id, text);
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setError(null);
+        setEditing(false);
+      }
+    });
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={save} className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <Input
+            autoFocus
+            enterKeyHint="done"
+            aria-label={`${label} note`}
+            placeholder={
+              session.type === "strength" ? "e.g. legs, leg press" : "Note"
+            }
+            maxLength={MAX_WORKOUT_NOTE}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="h-11 flex-1"
+          />
+          <Button type="submit" size="lg" disabled={pending}>
+            Save
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            onClick={() => {
+              setEditing(false);
+              setText(session.note ?? "");
+              setError(null);
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+        {error ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
+
+  return (
+    <div className="flex items-start justify-between gap-3 text-sm">
+      <p className="min-w-0">
+        <span>
+          {label} logged{isToday ? " today" : ""}.
+        </span>
+        {session.note ? (
+          <span className="block break-words text-muted-foreground">
+            {session.note}
+          </span>
+        ) : null}
+      </p>
+      <span className="flex shrink-0 gap-3">
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto p-0"
+          disabled={disabled || pending}
+          onClick={() => setEditing(true)}
+        >
+          {session.note ? "Edit note" : "Add note"}
+        </Button>
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto p-0"
+          disabled={disabled || pending}
+          onClick={onRemove}
+        >
+          Remove
+        </Button>
+      </span>
+    </div>
   );
 }
 

@@ -10,7 +10,18 @@ import {
 } from "@/lib/targets/manual-run";
 import { isLoggableDate } from "@/lib/meals/days";
 import { localDate } from "@/lib/targets/targets";
+import {
+  cleanNote,
+  MAX_WORKOUT_NOTE,
+  sessionTypeSchema,
+  type ManualSessionType,
+} from "@/lib/workouts/manual";
 import { disconnectStrava, syncStrava, type SyncResult } from "@/server/strava";
+import {
+  removeManualSession,
+  saveManualSession,
+  setSessionNote,
+} from "@/server/workouts";
 
 export async function syncStravaNow(): Promise<SyncResult> {
   const user = await getCurrentUser();
@@ -43,43 +54,50 @@ async function today(userId: string, date?: string) {
   };
 }
 
-/** "I did Pilates": a manual workout for today (once per day). */
-export async function logPilatesToday(day?: string) {
+/** "I did Pilates" / "I did strength": a manual session (once per type per day). */
+export async function logSessionToday(type: ManualSessionType, day?: string) {
+  if (!sessionTypeSchema.safeParse(type).success) return;
   const user = await getCurrentUser();
   if (!user) return;
-  const { supabase, date } = await today(user.id, day);
-  const { data: existing } = await supabase
-    .from("workouts")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("local_date", date)
-    .eq("type", "pilates")
-    .eq("source", "manual")
-    .limit(1);
-  if (!existing?.length) {
-    await supabase.from("workouts").insert({
-      user_id: user.id,
-      type: "pilates",
-      started_at: new Date().toISOString(),
-      local_date: date,
-      source: "manual",
-    });
-  }
+  const { date } = await today(user.id, day);
+  await saveManualSession(user.id, { type, date, via: "app" });
   refresh();
 }
 
-export async function removePilatesToday(day?: string) {
+export async function removeSessionToday(
+  type: ManualSessionType,
+  day?: string,
+) {
+  if (!sessionTypeSchema.safeParse(type).success) return;
   const user = await getCurrentUser();
   if (!user) return;
-  const { supabase, date } = await today(user.id, day);
-  await supabase
-    .from("workouts")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("local_date", date)
-    .eq("type", "pilates")
-    .eq("source", "manual");
+  const { date } = await today(user.id, day);
+  await removeManualSession(user.id, type, date);
   refresh();
+}
+
+/** The optional note on a hand-entered session; blank clears it. */
+export async function saveSessionNote(
+  id: string,
+  note: string,
+): Promise<{ error?: string }> {
+  const parsedId = z.uuid().safeParse(id);
+  const parsedNote = z.string().max(2000).safeParse(note);
+  if (!parsedId.success || !parsedNote.success)
+    return { error: "Couldn't save. Try again." };
+  const cleaned = cleanNote(parsedNote.data);
+  if (cleaned === undefined)
+    return { error: `Keep it under ${MAX_WORKOUT_NOTE} characters.` };
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again." };
+  try {
+    if (!(await setSessionNote(user.id, parsedId.data, cleaned)))
+      return { error: "Couldn't save. Try again." };
+  } catch {
+    return { error: "Couldn't save. Try again." };
+  }
+  refresh();
+  return {};
 }
 
 /** "I ran": a manual run for today, in the user's unit (miles or km). */

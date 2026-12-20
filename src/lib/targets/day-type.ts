@@ -84,6 +84,15 @@ export function dayTargets(
   const baseline =
     profile.baseline_calories ?? adjustments.estimatedBaseline ?? null;
   const distance = formatDistance(runDistance, profile.units);
+  const did = (type: Workout["type"]) => workouts.some((w) => w.type === type);
+  // The home screen names what was done; the connector shows only the day
+  // type (DAY_LABELS in src/lib/connector/today.ts).
+  const strengthWhy =
+    did("pilates") && did("strength")
+      ? "Pilates and strength day"
+      : did("pilates")
+        ? "Pilates day"
+        : "Strength day";
 
   const plan: Record<
     DayType,
@@ -97,7 +106,7 @@ export function dayTargets(
     strength: {
       protein: profile.protein_strength_g,
       calories: baseline,
-      why: "Pilates or strength day",
+      why: strengthWhy,
     },
     run: {
       protein: profile.protein_run_g,

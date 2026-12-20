@@ -52,10 +52,11 @@ describe("buildDemoData", () => {
     expect(heavy.map((l) => l.mealKey)).toEqual(["pasta"]);
   });
 
-  it("has runs, a long run and Pilates", () => {
+  it("has runs, a long run, Pilates and strength", () => {
     const runs = data.workouts.filter((w) => w.type === "run");
     expect(runs.some((r) => (r.distanceM ?? 0) > 16000)).toBe(true);
     expect(data.workouts.some((w) => w.type === "pilates")).toBe(true);
+    expect(data.workouts.some((w) => w.type === "strength")).toBe(true);
     expect(data.weighIns.length).toBeGreaterThanOrEqual(6);
   });
 });
