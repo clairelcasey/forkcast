@@ -54,7 +54,7 @@ Seven flows make up v1. Logging and the repeat-meal cache come first because eve
    - Claude reads today's remaining targets with `get_today` (no workout data).
    - Chains: their published nutrition. Independent spots: a menu link or photo shared in the chat; unreadable means ask, never guess dishes.
    - Claude suggests up to 3 orders, each with one swap, such as dressing on the side. The chosen one is logged from the chat.
-5. **Day-type targets.** Pull activities from Strava, classify the day in plain code (rest, Pilates or strength, run, long run) and set that day's targets. A manual button covers unrecorded Pilates.
+5. **Day-type targets.** Pull activities from Strava, classify the day in plain code (rest, Pilates or strength, run, long run) and set that day's targets. Manual "I did Pilates" and "I did strength" buttons (and `log_workout` in the connector) cover sessions Strava didn't record, with an optional short note.
 6. **Weigh-ins.** Entered by hand, or sent from Apple Health by an optional iOS Shortcut. The app only shows a smoothed trend.
 7. **Weekly review.** Shown in the app each Monday, with no notification: average protein, intake against target, weight trend, cache hit rate and one suggestion for the week.
 
@@ -65,7 +65,7 @@ Targets start from an estimated baseline: maintenance calories, calculated from 
 | Day type | Detected by | Protein (g) | Calories |
 | --- | --- | --- | --- |
 | Rest | No Strava activity that day | 100 | Baseline minus a small deficit (~250) |
-| Pilates or strength | Pilates or strength activity in Strava, or the manual button | 110 | Baseline |
+| Pilates or strength | Pilates or strength activity in Strava, or a manual button (the home screen names which; targets are the same) | 110 | Baseline |
 | Run | Strava run under the long-run distance | 110 | Baseline plus part of Strava's calorie estimate |
 | Long run | Strava run at or over the long-run distance (default 8 mi) | 120 | No deficit; extra carbs |
 
@@ -90,11 +90,27 @@ All tables live in Supabase Postgres. Every row carries `user_id`, and row-level
 | foods | Nutrition entries already looked up | provider (USDA / Nutritionix / FatSecret), provider_id, per-serving macros |
 | places | Restaurants I've ordered from | Google place_id, name, is_chain, last menu snapshot |
 | strava_connections | Strava access | athlete id, encrypted refresh token, expiry, scopes |
-| workouts | Activities pulled from Strava, plus manual Pilates | Strava activity id (dedup key), type, distance, duration, calorie estimate, source (Strava / manual) |
+| workouts | Activities pulled from Strava, plus manual runs, Pilates and strength sessions | Strava activity id (dedup key), type (run / pilates / strength / other), distance, duration, calorie estimate, source (Strava / manual), note (manual only, private), via (app / connector) |
 | day_targets | Each day's computed targets | date, day type, protein, calories, reason |
 | weigh_ins | Weight entries | measured_at, weight, source (manual / Shortcut) |
 | ai_calls | Every Claude call | purpose, model, tokens, cost, latency, cache hit or miss, error |
 | eval_cases | Hand-checked meals for testing | input text, expected items and macros, notes |
+
+### Strength details (planned, not built)
+
+Today a strength or Pilates session is one row in `workouts` (it sets the day type) with an optional free-text note. Exercises, machines and weights come later as an additive layer, so nothing built now changes:
+
+| Table | Holds | Key fields |
+| --- | --- | --- |
+| exercises | The user's own list of movements, like `foods` for meals | name ("Leg press", "Reformer footwork"), equipment (machine / free weights / cable / bodyweight / reformer), optional machine label or settings ("seat 5"), archived |
+| workout_sets | What was done in a session | workout_id (cascade), exercise_id, position, reps, weight_kg (null for bodyweight), duration_s (holds), optional side |
+
+- Sets hang off the existing session row; the session still sets the day type and the targets never depend on sets.
+- Entry is "same as last time" first: open an exercise, see the last session's sets prefilled, change what moved. Units follow `profiles.units`; weights stored in kg.
+- Progress (plain code): per-exercise history and best set; neutral wording, no streaks.
+- Pilates usually stays session-level (a note), but can use the same tables for reformer spring settings if wanted.
+- Connector: `log_workout` grows an optional `sets` input and a read tool for "what did I do last time?". Rule 3 forbids workouts in answers today, so that read tool needs an explicit decision to let **hand-entered** strength sets (never Strava data) into answers before it is built.
+- Existing notes stay as they are; they can be turned into sets by hand.
 
 ## Tech stack and third-party services
 
@@ -171,7 +187,7 @@ Most edge cases come from messy real-life logging, so the confirm card and one-t
 | Restaurant changes its recipe | "Re-estimate" on any saved meal; versions keep old logs unchanged |
 | Stale or rare suggestions | Rank by recency and frequency so old orders fade |
 | Same activity synced twice | Dedupe by Strava activity id |
-| Pilates not recorded | Manual "I did Pilates" button that sets the day type |
+| Pilates or strength not recorded | Manual "I did Pilates" / "I did strength" buttons (or `log_workout`) that set the day type |
 | Strava not connected or token expired | App still works with manual day types; show a reconnect prompt |
 | No weigh-ins for a while | The trend just waits; no nagging |
 | Daily weight swings (water, cycle) | Show only a smoothed trend, never the day-over-day change |

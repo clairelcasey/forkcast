@@ -84,6 +84,19 @@ describe("dayTargets", () => {
     });
   });
 
+  it("names Pilates and strength apart; targets are the same", () => {
+    expect(dayTargets([pilates], profile).reason).toBe("Pilates day");
+    expect(dayTargets([strength], profile).reason).toBe("Strength day");
+    expect(dayTargets([pilates, strength], profile).reason).toBe(
+      "Pilates and strength day",
+    );
+    expect(dayTargets([strength], profile)).toMatchObject({
+      dayType: "strength",
+      protein_g: dayTargets([pilates], profile).protein_g,
+      calories: dayTargets([pilates], profile).calories,
+    });
+  });
+
   it("run day: baseline plus half of Strava's estimate", () => {
     expect(dayTargets([run(8047, 520)], profile)).toEqual({
       dayType: "run",

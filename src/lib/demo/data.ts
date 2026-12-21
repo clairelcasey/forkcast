@@ -168,7 +168,7 @@ export type DemoLog = {
 };
 
 export type DemoWorkout = {
-  type: "run" | "pilates";
+  type: "run" | "pilates" | "strength";
   startedAt: string;
   localDate: string;
   distanceM: number | null;
@@ -370,7 +370,7 @@ export function buildDemoData(now: Date, today: string): DemoData {
       });
     }
 
-    // Training: runs Tue/Thu, long run Sat, Pilates Mon/Wed.
+    // Training: runs Tue/Thu, long run Sat, Pilates Mon/Wed, strength Fri.
     const dow = weekday(date);
     const runMiles = dow === 2 ? 4 : dow === 4 ? 5 : dow === 6 ? 10 : 0;
     const workoutAt = zonedTime(date, 6, 45, DEMO_TIMEZONE);
@@ -385,9 +385,9 @@ export function buildDemoData(now: Date, today: string): DemoData {
         durationS: Math.round(runMiles * (560 + random() * 60)),
         caloriesEstimate: runCaloriesEstimate(distanceM, weight),
       });
-    } else if (dow === 1 || dow === 3) {
+    } else if (dow === 1 || dow === 3 || dow === 5) {
       workouts.push({
-        type: "pilates",
+        type: dow === 5 ? "strength" : "pilates",
         startedAt: workoutAt.toISOString(),
         localDate: date,
         distanceM: null,

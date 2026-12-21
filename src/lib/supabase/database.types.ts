@@ -709,12 +709,14 @@ export type Database = {
           duration_s: number | null;
           id: string;
           local_date: string;
+          note: string | null;
           source: string;
           started_at: string;
           strava_activity_id: number | null;
           type: string;
           updated_at: string;
           user_id: string;
+          via: string;
         };
         ComputedFields: never;
         Insert: {
@@ -724,12 +726,14 @@ export type Database = {
           duration_s?: number | null;
           id?: string;
           local_date: string;
+          note?: string | null;
           source: string;
           started_at: string;
           strava_activity_id?: number | null;
           type: string;
           updated_at?: string;
           user_id?: string;
+          via?: string;
         };
         Update: {
           calories_estimate?: number | null;
@@ -738,12 +742,14 @@ export type Database = {
           duration_s?: number | null;
           id?: string;
           local_date?: string;
+          note?: string | null;
           source?: string;
           started_at?: string;
           strava_activity_id?: number | null;
           type?: string;
           updated_at?: string;
           user_id?: string;
+          via?: string;
         };
         Relationships: [];
       };

@@ -1,7 +1,7 @@
-// The claude.ai connector's saved-meal, weigh-in, run and undo tools, in
+// The claude.ai connector's saved-meal, weigh-in, workout and undo tools, in
 // plain code. Saved meals keep the numbers they were saved with (rule 5);
-// workouts are shown only as "a run you entered", never with distances or
-// Strava data (rule 3).
+// workouts are shown only by kind ("Run entered by hand"), never with
+// distances, notes or Strava data (rule 3).
 
 import { z } from "zod";
 import type { MealItem } from "@/lib/meals/item-schema";
@@ -10,6 +10,7 @@ import { addDays } from "@/lib/meals/days";
 import { mealName } from "@/lib/meals/meal-name";
 import { skinText } from "@/lib/skin/skin";
 import { kgToLb, lbToKg } from "@/lib/weight/trend";
+import { isManualSessionType, SESSION_RECENT } from "@/lib/workouts/manual";
 
 /** Share of a saved meal eaten: ¼ to 4 helpings. */
 export const MIN_SAVED_PORTION = 0.25;
@@ -111,6 +112,7 @@ export const LOG_KINDS = [
   "weigh_in",
   "run",
   "pilates",
+  "strength",
   "skin",
 ] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
@@ -167,35 +169,25 @@ export function recentWeighIn(
   };
 }
 
-/** A run typed in by hand. No distance or effort (rule 3). */
-export function recentRun(r: {
+/**
+ * A run, Pilates or strength session typed in by hand. Only its kind: no
+ * distance, effort or note (rule 3).
+ */
+export function recentWorkout(r: {
   id: string;
   local_date: string;
   started_at: string;
+  type: string;
+  via?: string;
 }): RecentEntry {
+  const session = isManualSessionType(r.type) ? r.type : null;
   return {
-    kind: "run",
+    kind: session ?? "run",
     id: r.id,
     date: r.local_date,
     at: r.started_at,
-    what: "Run entered by hand",
-    from_claude: false,
-  };
-}
-
-/** Pilates entered by hand (the app's "I did Pilates" or log_pilates). */
-export function recentPilates(p: {
-  id: string;
-  local_date: string;
-  started_at: string;
-}): RecentEntry {
-  return {
-    kind: "pilates",
-    id: p.id,
-    date: p.local_date,
-    at: p.started_at,
-    what: "Pilates entered by hand",
-    from_claude: false,
+    what: session ? SESSION_RECENT[session] : "Run entered by hand",
+    from_claude: r.via === "connector",
   };
 }
 
@@ -245,8 +237,8 @@ export const MAX_RECENT_DAYS = 92;
 export const RECENT_LIMITS = {
   meals: 150,
   weighIns: 60,
-  runs: 60,
-  pilates: 60,
+  /** Hand-entered runs, Pilates and strength sessions. */
+  workouts: 90,
   skin: 100,
 } as const;
 
