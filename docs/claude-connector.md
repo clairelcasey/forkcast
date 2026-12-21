@@ -34,6 +34,7 @@ claude.ai.
 | `search_foods`               | Searches USDA, with household measures ("1 cup = 158 g").                                                                      |
 | `log_meal`                   | Saves USDA entries and gram amounts. Forkcast looks each entry up again and computes the numbers.                              |
 | `log_label_item`             | Saves numbers printed on a package label or a chain's nutrition page, after checking they add up.                              |
+| `log_estimate`               | Saves calories and protein the user gives, or, only while USDA isn't answering, Claude's own estimate (marked as one).         |
 | `add_weigh_in`               | A weigh-in for now, in lb or kg.                                                                                               |
 | `log_run`                    | A run you tell it about (when Strava didn't record it).                                                                        |
 | `log_workout`                | A Pilates or strength session (when Strava didn't record it), with your own note. The note stays in the app.                   |

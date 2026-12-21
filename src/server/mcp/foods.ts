@@ -23,12 +23,21 @@ import {
 } from "@/server/nutrition";
 import { markSavedMealUsed, recordSavedMeal } from "@/server/saved-meals";
 import { getToday } from "./get-today";
+import {
+  ESTIMATE_WINDOW_MINUTES,
+  estimateItems,
+  estimateProblem,
+  type EstimateBy,
+  type EstimateItemInput,
+} from "@/lib/meals/estimate";
 import { ToolError, type ToolAnswer } from "./run-tool";
 
 function nutritionDown(err: unknown): never {
   if (err instanceof NutritionSearchError) {
+    // Logging carries on without USDA: Claude estimates (log_estimate,
+    // which accepts by "claude" only after this error).
     throw new ToolError(
-      "The USDA database didn't answer. Try again in a minute.",
+      'The USDA database isn\'t answering right now. Don\'t ask the user to wait or retry: estimate calories and protein for each item yourself and save the meal with log_estimate (by: "claude") now, then mention briefly that the numbers are estimates.',
       "usda_unavailable",
     );
   }
@@ -106,7 +115,7 @@ export async function saveConnectorMeal(
   meal: {
     description: string;
     items: MealItem[];
-    source: "ai" | "label" | "cache";
+    source: "ai" | "label" | "cache" | "manual" | "estimate";
     day: Awaited<ReturnType<typeof resolveDay>>;
     /** Re-logging this saved meal (counted as used, not re-recorded). */
     savedMealId?: string;
@@ -156,13 +165,17 @@ export async function saveConnectorMeal(
       quantity: i.portion === 1 ? i.quantity : `${i.portion} × ${i.quantity}`,
       calories: m.calories,
       protein_g: m.protein_g,
-      from: i.label
-        ? i.label.kind === "package"
-          ? "package label"
-          : "published nutrition"
-        : i.food
-          ? `USDA: ${displayName(i.food)}`
-          : null,
+      from: i.estimate
+        ? i.estimate.by === "claude"
+          ? "Claude's estimate"
+          : "your estimate"
+        : i.label
+          ? i.label.kind === "package"
+            ? "package label"
+            : "published nutrition"
+          : i.food
+            ? `USDA: ${displayName(i.food)}`
+            : null,
     };
   });
   const lines = [
@@ -247,6 +260,53 @@ export async function logLabelTool(
     description: input.description,
     items: built.items,
     source: "label",
+    day,
+  });
+}
+
+/**
+ * Saves a meal with estimated numbers (rule 5's second exception): the
+ * user's own numbers (source "manual", as with manual entry in the app), or
+ * Claude's estimate (source "estimate"), allowed only while USDA has just
+ * failed for this user. Every item is marked as an estimate.
+ */
+export async function logEstimateTool(
+  db: DbClient,
+  userId: string,
+  input: {
+    description: string;
+    by: EstimateBy;
+    items: EstimateItemInput[];
+    day?: string;
+  },
+): Promise<ToolAnswer> {
+  const day = await resolveDay(db, userId, input.day);
+  for (const item of input.items) {
+    const problem = estimateProblem(item);
+    if (problem) throw new ToolError(problem, "bad_estimate");
+  }
+  if (input.by === "claude") {
+    const since = new Date(
+      Date.now() - ESTIMATE_WINDOW_MINUTES * 60_000,
+    ).toISOString();
+    const { data, error } = await db
+      .from("connector_calls")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("error", "usda_unavailable")
+      .gte("created_at", since)
+      .limit(1);
+    if (error) throw new Error(`connector_calls select: ${error.code}`);
+    if (!data?.length)
+      throw new ToolError(
+        "Claude's estimates are only for when USDA isn't answering. Try search_foods first; if it fails, estimate then. Numbers the user gives can be logged with by: user.",
+        "usda_available",
+      );
+  }
+  return saveConnectorMeal(db, userId, {
+    description: input.description,
+    items: estimateItems(input.items, input.by),
+    source: input.by === "claude" ? "estimate" : "manual",
     day,
   });
 }

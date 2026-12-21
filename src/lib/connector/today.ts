@@ -165,7 +165,7 @@ export function todayText(v: TodayView): string {
   for (const note of v.target_notes) lines.push(note);
   lines.push(
     v.meals.length
-      ? `Meals: ${v.meals.map((m) => `${m.time} ${m.name} (${m.calories} kcal, ${m.protein_g} g protein${m.fiber_g === null ? "" : `, ${m.fiber_g} g fiber`})`).join("; ")}`
+      ? `Meals: ${v.meals.map((m) => `${m.time} ${m.name} (${m.calories} kcal, ${m.protein_g} g protein${m.fiber_g === null ? "" : `, ${m.fiber_g} g fiber`}${m.source === "estimate" ? ", Claude's estimate" : ""})`).join("; ")}`
       : "No meals logged yet.",
   );
   return lines.join("\n");

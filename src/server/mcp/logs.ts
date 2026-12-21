@@ -256,7 +256,7 @@ export async function recentLogsTool(
     db
       .from("meal_logs")
       .select(
-        "id, local_date, logged_at, input_text, items, calories, protein_g, via",
+        "id, local_date, logged_at, input_text, items, calories, protein_g, via, source",
       )
       .eq("user_id", userId)
       .gte("local_date", from)

@@ -21,6 +21,11 @@ export const mealItemSchema = z.object({
    * `food` take these from the entry × amount instead.
    */
   nutrients: itemNutrientsSchema.optional(),
+  /**
+   * Numbers estimated rather than looked up (rule 5's exception): by the
+   * user, or by Claude while the nutrition database wasn't answering.
+   */
+  estimate: z.object({ by: z.enum(["user", "claude"]) }).optional(),
   /** Numbers copied from a package label or a chain's published page. */
   label: z
     .object({
