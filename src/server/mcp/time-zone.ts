@@ -4,14 +4,15 @@ import type { DbClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/targets/targets";
 import { localClock, timeZoneSchema } from "@/lib/time/time-zone";
 import { misdatedMeals, moveMeals, saveTimeZone } from "@/server/time-zone";
-import { ToolError, type ToolAnswer } from "./run-tool";
+import { throwIfDbError, ToolError, type ToolAnswer } from "./run-tool";
 
 async function profileTimeZone(db: DbClient, userId: string) {
-  const { data } = await db
+  const { data, error: profileError } = await db
     .from("profiles")
     .select("timezone, timezone_auto")
     .eq("user_id", userId)
     .maybeSingle();
+  throwIfDbError(profileError);
   if (!data)
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
   return data;
