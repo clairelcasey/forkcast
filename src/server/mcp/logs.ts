@@ -34,14 +34,15 @@ import { searchSavedMeals, suggestedSavedMeals } from "@/server/saved-meals";
 import { saveManualSession } from "@/server/workouts";
 import { resolveDay, saveConnectorMeal } from "./foods";
 import { getToday } from "./get-today";
-import { ToolError, type ToolAnswer } from "./run-tool";
+import { throwIfDbError, ToolError, type ToolAnswer } from "./run-tool";
 
 async function profileOf(db: DbClient, userId: string) {
-  const { data } = await db
+  const { data, error: profileError } = await db
     .from("profiles")
     .select("timezone, units")
     .eq("user_id", userId)
     .maybeSingle();
+  throwIfDbError(profileError);
   if (!data)
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
   return data;

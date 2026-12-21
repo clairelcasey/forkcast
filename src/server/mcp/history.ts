@@ -13,7 +13,7 @@ import { localDate } from "@/lib/targets/targets";
 import { rangeReview } from "@/server/review";
 import { firstSkinEntry, skinLogs } from "@/server/skin";
 import { weightSummary } from "@/server/weight";
-import { ToolError, type ToolAnswer } from "./run-tool";
+import { throwIfDbError, ToolError, type ToolAnswer } from "./run-tool";
 
 /**
  * Day-by-day totals against targets and the range's averages (#86), as the
@@ -25,13 +25,14 @@ export async function getHistoryTool(
   userId: string,
   input: { days?: number; from?: string; to?: string },
 ): Promise<ToolAnswer> {
-  const { data: profile } = await db
+  const { data: profile, error: profileError } = await db
     .from("profiles")
     .select(
       "timezone, units, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
     )
     .eq("user_id", userId)
     .maybeSingle();
+  throwIfDbError(profileError);
   if (!profile)
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
 

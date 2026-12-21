@@ -4,6 +4,7 @@ import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
+import { dbProblem } from "@/lib/connector/db-error";
 import { runWithClient } from "@/lib/supabase/scoped";
 import type { DbClient } from "@/lib/supabase/server";
 import { connectorUser, tokenClient, type ConnectorUser } from "./auth";
@@ -19,6 +20,13 @@ export class ToolError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Throws a database error as itself (code only), never as "not found". */
+export function throwIfDbError(error: { code?: string | null } | null): void {
+  if (!error) return;
+  const { message, code } = dbProblem(error);
+  throw new ToolError(message, code);
 }
 
 /**
@@ -42,11 +50,12 @@ export async function runTool(
   const started = performance.now();
   let errorCode: string | null = null;
   try {
-    const { data: profile } = await db
+    const { data: profile, error: profileError } = await db
       .from("profiles")
       .select("is_demo")
       .eq("user_id", user.userId)
       .maybeSingle();
+    throwIfDbError(profileError);
     if (!profile)
       throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
     if (profile.is_demo)

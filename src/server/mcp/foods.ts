@@ -30,14 +30,14 @@ import {
   type EstimateBy,
   type EstimateItemInput,
 } from "@/lib/meals/estimate";
-import { ToolError, type ToolAnswer } from "./run-tool";
+import { throwIfDbError, ToolError, type ToolAnswer } from "./run-tool";
 
 function nutritionDown(err: unknown): never {
   if (err instanceof NutritionSearchError) {
     // Logging carries on without USDA: Claude estimates (log_estimate,
     // which accepts by "claude" only after this error).
     throw new ToolError(
-      'The USDA database isn\'t answering right now. Don\'t ask the user to wait or retry: estimate calories and protein for each item yourself and save the meal with log_estimate (by: "claude") now, then mention briefly that the numbers are estimates.',
+      "The USDA database isn't answering right now. Don't ask the user to wait or retry: estimate calories and protein for each item yourself and save the meal with log_estimate (by: \"claude\") now, then mention briefly that the numbers are estimates.",
       "usda_unavailable",
     );
   }
@@ -80,11 +80,12 @@ export async function searchFoodsTool(
 
 /** The day to log on: today, or one of the last MAX_DAYS_BACK days. */
 export async function resolveDay(db: DbClient, userId: string, day?: string) {
-  const { data: profile } = await db
+  const { data: profile, error: profileError } = await db
     .from("profiles")
     .select("timezone")
     .eq("user_id", userId)
     .maybeSingle();
+  throwIfDbError(profileError);
   if (!profile)
     throw new ToolError("Forkcast couldn't find your profile.", "no_profile");
   const now = new Date();
