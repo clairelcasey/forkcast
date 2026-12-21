@@ -404,6 +404,7 @@ function MealList({
                       {fiber ? ` · ${fiber}` : null}
                       {meal.via === "connector" ? " · from Claude" : null}
                       {meal.source === "label" ? " · label numbers" : null}
+                      {meal.source === "estimate" ? " · estimate" : null}
                     </span>
                   </span>
                 </span>

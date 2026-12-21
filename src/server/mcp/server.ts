@@ -4,6 +4,7 @@ import { z } from "zod";
 import { DEFAULT_HISTORY_DAYS } from "@/lib/connector/history";
 import { logItemSchema, MAX_ITEMS } from "@/lib/connector/log-meal";
 import { labelItemSchema } from "@/lib/connector/label";
+import { ESTIMATE_BY, estimateItemSchema } from "@/lib/meals/estimate";
 import {
   MAX_SKIN_COUNT,
   MAX_SKIN_NOTE,
@@ -31,7 +32,12 @@ import {
   MIN_SAVED_PORTION,
   undoSchema,
 } from "@/lib/connector/logs";
-import { logLabelTool, logMealTool, searchFoodsTool } from "./foods";
+import {
+  logEstimateTool,
+  logLabelTool,
+  logMealTool,
+  searchFoodsTool,
+} from "./foods";
 import { getTodayTool } from "./get-today";
 import { getHistoryTool } from "./history";
 import {
@@ -59,6 +65,7 @@ import { moveMealTool, setTimeZoneTool } from "./time-zone";
 export const SERVER_INSTRUCTIONS = `Forkcast is the user's nutrition log. It stores meals and works out every number itself from USDA entries; never invent or estimate calories or protein yourself.
 Before searching USDA, try find_saved_meals: a meal the user has logged before is logged again with log_saved_meal (portion 0.5 for half, 2 for double), using the numbers it was saved with.
 To log a new meal: ask as many questions as you need first (portion size, cooked or dry/raw weight, cooking fat, brand). Then search_foods for each item, pick the entry that matches how it was measured (e.g. "cooked" rice for cooked cups), convert to grams with the entry's household measures or label serving, and call log_meal. If no entry fits, say so and ask instead of guessing.
+If the user gives their own calories and protein, log them with log_estimate (by: "user"). If search_foods or log_meal fails because USDA isn't answering, don't make the user wait or retry: estimate each item yourself and save it right away with log_estimate (by: "claude"), mentioning in a few words that the numbers are estimates. Never estimate while USDA works.
 Packaged foods with a nutrition label the user shows you, and chain restaurant items with a published nutrition page, go through log_label_item with the numbers exactly as printed. Never use it for estimates or for home-cooked food.
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in, runs the user tells you about through log_run, and Pilates or strength sessions through log_workout (with the user's own words as an optional note, kept for their app only). Pimples, breakouts and other notes go in the skin log with log_skin; skin_patterns lists foods that show up more often before flare-ups (patterns in the user's logs, not causes: never present them as medical advice). get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs (meals, weigh-ins, hand-entered workouts, skin entries) for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
@@ -194,6 +201,33 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("log_label_item", ctx, (db, user) =>
         logLabelTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "log_estimate",
+    {
+      title: "Log a meal from estimates",
+      description:
+        'Saves a meal with estimated calories and protein, marked as an estimate. by "user": numbers the user gave you themselves ("about 500 calories, 30 g protein"); copy them, don\'t adjust. by "claude": your own estimate, ONLY after search_foods or log_meal failed because USDA isn\'t answering (Forkcast checks); save it without asking and mention briefly that the numbers are estimates. Use log_meal whenever USDA works, and log_label_item for printed labels.',
+      inputSchema: z.object({
+        description: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe(
+            'The meal as the user would type it, e.g. "2 steak tacos".',
+          ),
+        by: z.enum(ESTIMATE_BY),
+        items: z.array(estimateItemSchema).min(1).max(MAX_ITEMS),
+        day: daySchema,
+      }),
+      annotations: WRITE,
+    },
+    (input, ctx) =>
+      runTool("log_estimate", ctx, (db, user) =>
+        logEstimateTool(db, user.userId, input),
       ),
   );
 

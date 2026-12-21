@@ -143,13 +143,14 @@ export function recentMeal(m: {
   calories: number;
   protein_g: number;
   via: string;
+  source?: string;
 }): RecentEntry {
   return {
     kind: "meal",
     id: m.id,
     date: m.local_date,
     at: m.logged_at,
-    what: `${mealName(m)}: ${Math.round(Number(m.calories))} kcal, ${Number(m.protein_g)} g protein`,
+    what: `${mealName(m)}: ${Math.round(Number(m.calories))} kcal, ${Number(m.protein_g)} g protein${m.source === "estimate" ? " (Claude's estimate)" : ""}`,
     from_claude: m.via === "connector",
   };
 }
