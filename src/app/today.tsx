@@ -11,6 +11,7 @@ import { readLogParam } from "@/lib/meals/log-link";
 import { mealName } from "@/lib/meals/meal-name";
 import { WeeklyReviewCard } from "./review/weekly-review-card";
 import { SkinDayCard } from "./skin/skin-day-card";
+import { TimeZoneSync } from "./time-zone/time-zone-sync";
 import { skinDayEntries } from "@/lib/skin/days";
 import { skinLogs } from "@/server/skin";
 import { weightSummary } from "@/server/weight";
@@ -75,7 +76,7 @@ export async function Today({
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "timezone, units, is_demo, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
+      "timezone, timezone_auto, units, is_demo, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g, baseline_calories, rest_day_deficit, calorie_floor, long_run_distance_m, max_loss_lb_per_week, fiber_target_g",
     )
     .eq("user_id", user.id)
     .maybeSingle();
@@ -169,6 +170,10 @@ export async function Today({
           Demo account. All meals, runs and weigh-ins are made up.
         </p>
       ) : null}
+      <TimeZoneSync
+        timeZone={profile.timezone}
+        follow={profile.timezone_auto && !profile.is_demo}
+      />
       <DaySwitch date={date} today={today}>
         <LogMeal
           key={date}

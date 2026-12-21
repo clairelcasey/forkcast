@@ -12,6 +12,10 @@ import { FiberGoalForm } from "./fiber-goal-form";
 import { FillOlderMeals } from "./fill-older-meals";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_FIBER_TARGET_G } from "@/lib/meals/fiber";
+import { localDate } from "@/lib/targets/targets";
+import { localClock } from "@/lib/time/time-zone";
+import { misdatedMeals } from "@/server/time-zone";
+import { TimeZoneCard } from "../time-zone/time-zone-card";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -45,7 +49,7 @@ async function AccountDetails() {
   const supabase = await createClient();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("fiber_target_g")
+    .select("fiber_target_g, timezone, timezone_auto")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -97,6 +101,24 @@ async function AccountDetails() {
           {demo ? null : <FillOlderMeals />}
         </CardContent>
       </Card>
+
+      {profile && !demo ? (
+        <TimeZoneCard
+          timeZone={profile.timezone}
+          follow={profile.timezone_auto}
+          localTime={localClock(new Date(), profile.timezone)}
+          today={localDate(new Date(), profile.timezone)}
+          misdated={(await misdatedMeals(user.id, profile.timezone)).map(
+            (m) => ({
+              id: m.id,
+              name: m.name,
+              from: m.from,
+              to: m.to,
+              time: localClock(new Date(m.at), profile.timezone),
+            }),
+          )}
+        />
+      ) : null}
 
       <Card>
         <CardHeader>
