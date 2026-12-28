@@ -57,6 +57,11 @@ import {
   updateRecipeServingsTool,
 } from "./recipes";
 import { MANUAL_SESSION_TYPES, MAX_WORKOUT_NOTE } from "@/lib/workouts/manual";
+import {
+  MAX_PROTEIN_TARGET_G,
+  MIN_PROTEIN_TARGET_G,
+} from "@/lib/targets/protein";
+import { setProteinTargetTool } from "./protein-targets";
 import { runTool } from "./run-tool";
 import { logSkinTool, skinPatternsTool } from "./skin";
 import { moveMealTool, setTimeZoneTool } from "./time-zone";
@@ -70,6 +75,7 @@ Packaged foods with a nutrition label the user shows you, and chain restaurant i
 Recipes: to add one, read the link, screenshot or notes the user gives you (store the title, link, yield, ingredient lines exactly as written, and the cooking steps as written, which Forkcast keeps privately for the user's cooking view), ask about servings, brands, dry vs cooked weights and oil left in the pan, search_foods for every line, show preview_recipe's table, then save_recipe (with the page's picture link as image_url when you read a recipe page). Log a serving with the recipe's saved_meal_id and log_saved_meal.
 Weigh-ins go through add_weigh_in, runs the user tells you about through log_run, and Pilates or strength sessions through log_workout (with the user's own words as an optional note, kept for their app only). Pimples, breakouts and other notes go in the skin log with log_skin; skin_patterns lists foods that show up more often before flare-ups (patterns in the user's logs, not causes: never present them as medical advice). get_today shows any single day (today or any past day). get_history gives daily totals against targets and averages for any range (up to 92 days per call, paging back with more_before). recent_logs lists individual past logs (meals, weigh-ins, hand-entered workouts, skin entries) for any range and gives the first day ever logged. To fix a mistake, find the log with recent_logs and remove it with undo_log after the user confirms.
 Days follow the user's time zone: get_today shows it and the local time there. If that local time doesn't match the user's, ask where they are and call set_time_zone, then offer to move the meals it lists with move_meal. A meal on the wrong day moves with move_meal.
+Protein targets change only when the user asks, with set_protein_target (every_day for the same target daily, or per day type).
 Targets come from plain code; Forkcast never shares workout or Strava details.`;
 
 const daySchema = z
@@ -77,6 +83,13 @@ const daySchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .optional()
   .describe("A past day (YYYY-MM-DD, up to 7 days back). Leave out for today.");
+
+const proteinTarget = z
+  .number()
+  .int()
+  .min(MIN_PROTEIN_TARGET_G)
+  .max(MAX_PROTEIN_TARGET_G)
+  .optional();
 
 const WRITE = {
   readOnlyHint: false,
@@ -361,6 +374,27 @@ export function registerTools(server: McpServer) {
     (input, ctx) =>
       runTool("set_time_zone", ctx, (db, user) =>
         setTimeZoneTool(db, user.userId, input),
+      ),
+  );
+
+  server.registerTool(
+    "set_protein_target",
+    {
+      title: "Set the protein target",
+      description:
+        "Changes the user's daily protein target in grams: `every_day` for the same target daily, or one or more day types (a day type wins over every_day). Day types left out keep their target. Only when the user asks for it; confirm the number first. The answer gives the old targets, to change back.",
+      inputSchema: z.object({
+        every_day: proteinTarget.describe("Grams, for all day types."),
+        rest: proteinTarget.describe("Grams on rest days."),
+        strength: proteinTarget.describe("Grams on Pilates or strength days."),
+        run: proteinTarget.describe("Grams on run days."),
+        long_run: proteinTarget.describe("Grams on long-run days."),
+      }),
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    (input, ctx) =>
+      runTool("set_protein_target", ctx, (db, user) =>
+        setProteinTargetTool(db, user.userId, input),
       ),
   );
 

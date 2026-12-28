@@ -13,6 +13,13 @@ import {
   MIN_FIBER_TARGET_G,
   parseFiberTarget,
 } from "@/lib/meals/fiber";
+import {
+  MAX_PROTEIN_TARGET_G,
+  MIN_PROTEIN_TARGET_G,
+  parseProteinTargets,
+  type ProteinTargets,
+} from "@/lib/targets/protein";
+import { saveProteinTargets } from "@/server/protein-targets";
 
 /**
  * Fills in fiber (and the other #46 nutrients) on meals looked up before
@@ -58,6 +65,27 @@ export async function setFiberTarget(
     .update({ fiber_target_g: grams })
     .eq("user_id", user.id);
   if (error) return { error: "Couldn't save. Try again." };
+  refresh();
+  return {};
+}
+
+/** Sets the protein target for each day type. Runs as the user under RLS. */
+export async function setProteinTargets(
+  values: ProteinTargets,
+): Promise<{ error?: string }> {
+  const targets = parseProteinTargets(values);
+  if (targets === null) {
+    return {
+      error: `Pick targets from ${MIN_PROTEIN_TARGET_G} to ${MAX_PROTEIN_TARGET_G} g.`,
+    };
+  }
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again to save." };
+  try {
+    await saveProteinTargets(user.id, targets);
+  } catch {
+    return { error: "Couldn't save. Try again." };
+  }
   refresh();
   return {};
 }

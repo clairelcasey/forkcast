@@ -40,6 +40,7 @@ claude.ai.
 | `log_workout`                | A Pilates or strength session (when Strava didn't record it), with your own note. The note stays in the app.                   |
 | `get_history`                | Each day of a range against its targets, plus averages, the weight trend and skin log days. Up to 92 days per call.            |
 | `set_time_zone`              | Sets the time zone that decides each log's day, and lists last week's meals that land on another day in it.                    |
+| `set_protein_target`         | Changes the daily protein target: the same every day, or per day type. The answer gives the old targets.                       |
 | `move_meal`                  | Moves meals to another day (today or up to 7 days back), keeping their time of day.                                            |
 | `log_skin`                   | A pimple, breakout or note for the skin log (count, areas and notes optional), today or up to 7 days back.                     |
 | `skin_patterns`              | Foods eaten before flare-ups more often than before clear days (default last 90 days, 1–3 days before; both adjustable).       |
