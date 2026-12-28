@@ -9,9 +9,11 @@ import { isDemoUser } from "@/server/demo";
 import { SignOutButton } from "../sign-out-button";
 import { DeleteAccount } from "./delete-account";
 import { FiberGoalForm } from "./fiber-goal-form";
+import { ProteinTargetForm } from "./protein-target-form";
 import { FillOlderMeals } from "./fill-older-meals";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_FIBER_TARGET_G } from "@/lib/meals/fiber";
+import { fromProfile } from "@/lib/targets/protein";
 import { localDate } from "@/lib/targets/targets";
 import { localClock } from "@/lib/time/time-zone";
 import { misdatedMeals } from "@/server/time-zone";
@@ -49,7 +51,9 @@ async function AccountDetails() {
   const supabase = await createClient();
   const { data: profile } = await supabase
     .from("profiles")
-    .select("fiber_target_g, timezone, timezone_auto")
+    .select(
+      "fiber_target_g, timezone, timezone_auto, protein_rest_g, protein_strength_g, protein_run_g, protein_long_run_g",
+    )
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -86,6 +90,20 @@ async function AccountDetails() {
           </div>
         </CardContent>
       </Card>
+
+      {profile ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Protein target</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Set by the day&apos;s training, or the same every day.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <ProteinTargetForm targets={fromProfile(profile)} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
